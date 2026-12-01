@@ -22,6 +22,7 @@ import {
   getInstagramStoryRegionAction,
   getInstagramStoryVillaAction,
 } from "@/app/actions/admin/instagram-story";
+import StoryRepairAnimation from "@/components/admin/instagram-story/StoryRepairAnimation";
 import { PROMO_MUSIC_TRACKS } from "@/lib/instagram-story/promo-music";
 import { buildNarrationScenes, isBungalovMasal } from "@/lib/instagram-story/reel-script";
 import type { InstagramStorySiteOption } from "@/lib/instagram-story/types";
@@ -531,8 +532,15 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     searchFocused &&
     (mode === "category" || Boolean(search.trim()) || searchLoading);
 
+  const producing = isPending || videoPending;
+
   return (
     <div className="space-y-6">
+      {producing ? (
+        <StoryRepairAnimation
+          label={videoPending ? "Video hazırlanıyor" : "Slayt hazırlanıyor"}
+        />
+      ) : null}
       <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
