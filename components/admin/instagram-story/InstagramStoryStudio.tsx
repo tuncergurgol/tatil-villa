@@ -501,22 +501,57 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
           error?: string;
         } | null;
         if (data?.error) throw new Error(data.error);
-        if (response.status === 504 || response.status === 502) {
+        if (
+          response.status === 504 ||
+          response.status === 502 ||
+          response.status === 524
+        ) {
           throw new Error(
-            "Video üretimi zaman aşımına uğradı. Daha az görsel seçin veya slayt süresini kısaltın."
+            "Video üretimi zaman aşımına uğradı. Birkaç dakika sonra tekrar deneyin."
           );
         }
         throw new Error(`Video üretilemedi (HTTP ${response.status})`);
       }
 
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") ?? "";
-      const match = disposition.match(/filename="([^"]+)"/);
+      const started = (await response.json()) as { jobId?: string };
+      if (!started.jobId) throw new Error("Video işi başlatılamadı");
+
       const fallback =
         mode === "villa"
           ? `${source.slug}-instagram-story.mp4`
           : `${source.slug}-instagram-kolaj.mp4`;
-      const name = match?.[1] || fallback;
+      const deadline = Date.now() + 8 * 60 * 1000;
+      let blob: Blob | null = null;
+      let name = fallback;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        const poll = await fetch(
+          `/api/admin/instagram-story/video?jobId=${encodeURIComponent(started.jobId)}`,
+          { cache: "no-store" }
+        );
+        const type = poll.headers.get("Content-Type") ?? "";
+        if (type.includes("application/json")) {
+          const data = (await poll.json().catch(() => null)) as {
+            status?: string;
+            error?: string;
+          } | null;
+          if (poll.status === 202 || data?.status === "running") continue;
+          throw new Error(data?.error || "Video üretilemedi");
+        }
+        if (!poll.ok) {
+          throw new Error(`Video üretilemedi (HTTP ${poll.status})`);
+        }
+        blob = await poll.blob();
+        const disposition = poll.headers.get("Content-Disposition") ?? "";
+        const match = disposition.match(/filename="([^"]+)"/);
+        if (match?.[1]) name = match[1];
+        break;
+      }
+      if (!blob) {
+        throw new Error(
+          "Video üretimi zaman aşımına uğradı. Birkaç dakika sonra tekrar deneyin."
+        );
+      }
       const url = URL.createObjectURL(blob);
       setVideoUrl(url);
       setVideoName(name);
@@ -537,7 +572,11 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     <div className="space-y-6">
       {producing ? (
         <StoryRepairAnimation
-          label={videoPending ? "Video hazırlanıyor" : "Slayt hazırlanıyor"}
+          label={
+            videoPending
+              ? "Video hazırlanıyor, bir-iki dakika sürebilir"
+              : "Slayt hazırlanıyor"
+          }
         />
       ) : null}
       <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

@@ -287,7 +287,7 @@ export async function renderNarratedVideo(
     throw new Error("Anlatımlı video için sahne ve ses sayısı eşleşmiyor");
   }
 
-  const fps = options.fps ?? 24;
+  const fps = options.fps ?? 12;
   const workDir = await mkdtemp(path.join(tmpdir(), "ig-narration-"));
 
   try {

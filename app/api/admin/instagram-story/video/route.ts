@@ -8,6 +8,12 @@ import {
 } from "@/lib/instagram-story/generate";
 import { readPromoMusic } from "@/lib/instagram-story/host-assets";
 import { INSTAGRAM_STORY_MODES } from "@/lib/instagram-story/types";
+import {
+  createStoryVideoJob,
+  failStoryVideoJob,
+  finishStoryVideoJob,
+  readStoryVideoJob,
+} from "@/lib/instagram-story/video-jobs";
 import { PUBLIC_SITE_KEYS } from "@/lib/public-site-keys";
 
 export const dynamic = "force-dynamic";
@@ -142,37 +148,76 @@ export async function POST(request: NextRequest) {
     musicExt = ".mp3";
   }
 
-  try {
-    const shared = {
-      ...parsed.data,
-      musicBuffer,
-      musicExt,
-      musicVolume: parsed.data.musicVolume,
-    };
-    const result = parsed.data.narration
-      ? await generateHostNarratedVideoBuffer({
-          ...shared,
-          narration: parsed.data.narration,
-        })
-      : await generateInstagramStoryVideoBuffer(shared);
-    return new NextResponse(new Uint8Array(result.buffer), {
-      status: 200,
-      headers: {
-        "Content-Type": "video/mp4",
-        "Content-Length": String(result.buffer.length),
-        "Content-Disposition": `attachment; filename="${result.fileName}"`,
-        "Cache-Control": "no-store",
-      },
-    });
-  } catch (error) {
+  const shared = {
+    ...parsed.data,
+    musicBuffer,
+    musicExt,
+    musicVolume: parsed.data.musicVolume,
+  };
+  const narration = parsed.data.narration;
+  const jobId = createStoryVideoJob();
+  const started = Date.now();
+  setTimeout(() => {
+    void (async () => {
+      try {
+        console.log(`[story-video] ${jobId} başladı`);
+        const result = narration
+          ? await generateHostNarratedVideoBuffer({
+              ...shared,
+              narration,
+            })
+          : await generateInstagramStoryVideoBuffer(shared);
+        finishStoryVideoJob(jobId, result.buffer, result.fileName);
+        console.log(
+          `[story-video] ${jobId} hazır ${Math.round((Date.now() - started) / 1000)}sn ${result.buffer.length}`
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Story videosu üretilemedi";
+        failStoryVideoJob(jobId, message);
+        console.error(`[story-video] ${jobId} hata: ${message}`);
+      }
+    })();
+  }, 0);
+
+  return NextResponse.json({ jobId });
+}
+
+export async function GET(request: NextRequest) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Yetkisiz erişim" }, { status: 401 });
+  }
+
+  const jobId = request.nextUrl.searchParams.get("jobId")?.trim() ?? "";
+  if (!jobId) {
+    return NextResponse.json({ error: "İş numarası yok" }, { status: 400 });
+  }
+
+  const job = readStoryVideoJob(jobId);
+  if (!job) {
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Story videosu üretilemedi",
-      },
-      { status: 500 }
+      { error: "Video işi bulunamadı. Yeniden üretin." },
+      { status: 404 }
     );
   }
+  if (job.status === "running") {
+    return NextResponse.json(
+      { status: "running" },
+      { status: 202, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (job.status === "error") {
+    return NextResponse.json({ error: job.error }, { status: 500 });
+  }
+
+  return new NextResponse(new Uint8Array(job.buffer), {
+    status: 200,
+    headers: {
+      "Content-Type": "video/mp4",
+      "Content-Length": String(job.buffer.length),
+      "Content-Disposition": `attachment; filename="${job.fileName}"`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
