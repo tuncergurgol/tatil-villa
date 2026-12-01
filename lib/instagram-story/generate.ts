@@ -42,6 +42,7 @@ export type GenerateInstagramStoryInput = {
   musicExt?: string;
   musicVolume?: number;
   narration?: NarrationFormat;
+  canvas?: "1080x1920" | "1920x1080" | "1920x1920";
 };
 
 function assertOwnedImage(url: string, allowed: Set<string>) {
@@ -240,8 +241,13 @@ export async function generateHostNarratedVideoBuffer(
   for (const url of imageUrls) assertOwnedImage(url, allowed);
 
   const location = (input.location ?? source.location).trim() || source.location;
+  const canvas =
+    input.canvas ?? (input.narration === "promo" ? "1920x1080" : "1080x1920");
+  const width = canvas === "1080x1920" ? 1080 : 1920;
+  const height = canvas === "1920x1080" ? 1080 : 1920;
+  const format: NarrationFormat = canvas === "1920x1080" ? "promo" : "reel";
   const scenes = buildNarrationScenes({
-    format: input.narration,
+    format,
     name: source.name,
     location,
     guests: source.guests,
@@ -250,9 +256,6 @@ export async function generateHostNarratedVideoBuffer(
 
   const logoUrl = site.logoUrl || source.logoUrl;
   const logoBuffer = logoUrl ? await readPublicAssetBuffer(logoUrl) : null;
-  const portrait = input.narration === "reel";
-  const width = portrait ? 1080 : 1920;
-  const height = portrait ? 1920 : 1080;
 
   const frames: Buffer[] = [];
   const voiceBuffers: Buffer[] = [];
@@ -272,7 +275,7 @@ export async function generateHostNarratedVideoBuffer(
         height,
       })
     );
-    voiceBuffers.push(await synthesizeHostLine(scene.speech, input.narration, i));
+    voiceBuffers.push(await synthesizeHostLine(scene.speech, format, i));
   }
 
   const buffer = await renderNarratedVideo({
@@ -287,7 +290,12 @@ export async function generateHostNarratedVideoBuffer(
   });
 
   const slug = slugifyTurkish(source.name) || "villa";
-  const suffix = input.narration === "promo" ? "host-tanitim" : "host-reels";
+  const suffix =
+    canvas === "1920x1920"
+      ? "host-kare"
+      : canvas === "1920x1080"
+        ? "host-tanitim"
+        : "host-reels";
   return {
     villaName: source.name,
     buffer,

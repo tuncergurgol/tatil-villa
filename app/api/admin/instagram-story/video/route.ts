@@ -31,6 +31,7 @@ const bodySchema = z
     musicVolume: z.coerce.number().min(0.05).max(1).optional(),
     musicKey: z.string().max(40).optional(),
     narration: z.enum(["reel", "promo"]).optional(),
+    canvas: z.enum(["1080x1920", "1920x1080", "1920x1920"]).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "villa" && !value.villaId) {
@@ -103,6 +104,7 @@ export async function POST(request: NextRequest) {
     musicVolume: form.get("musicVolume") || undefined,
     musicKey: form.get("musicKey") || undefined,
     narration: form.get("narration") || undefined,
+    canvas: form.get("canvas") || undefined,
   });
 
   if (!parsed.success) {

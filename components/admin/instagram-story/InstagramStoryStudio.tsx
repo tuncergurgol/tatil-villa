@@ -41,6 +41,20 @@ type Props = {
   regions: InstagramStoryRegionPickerOption[];
 };
 
+type OutputKind = "slide" | "video";
+type CanvasSize = "1080x1920" | "1920x1080" | "1920x1920";
+
+const OUTPUT_OPTIONS: Array<{ id: OutputKind; label: string }> = [
+  { id: "slide", label: "Slayt" },
+  { id: "video", label: "Video" },
+];
+
+const CANVAS_OPTIONS: Array<{ id: CanvasSize; label: string }> = [
+  { id: "1080x1920", label: "1080×1920" },
+  { id: "1920x1080", label: "1920×1080" },
+  { id: "1920x1920", label: "1920×1920" },
+];
+
 const MODE_OPTIONS: Array<{
   id: InstagramStoryMode;
   label: string;
@@ -136,6 +150,10 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
   const [musicFile, setMusicFile] = useState<File | null>(null);
   const [musicKey, setMusicKey] = useState("sakin-yaz-akustik");
   const [musicVolume, setMusicVolume] = useState(0.35);
+  const [outputKind, setOutputKind] = useState<OutputKind>("video");
+  const [canvasSize, setCanvasSize] = useState<CanvasSize>("1080x1920");
+  const [characterId, setCharacterId] = useState<"host-a" | "none">("host-a");
+  const [speechReady, setSpeechReady] = useState(false);
   const [slides, setSlides] = useState<InstagramStorySlideResult[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoName, setVideoName] = useState("");
@@ -253,6 +271,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     setSelectedImages([]);
     setSlides([]);
     clearVideo();
+    setSpeechReady(false);
     setError(null);
   }
 
@@ -424,6 +443,27 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     });
   }
 
+  function narrationForCanvas(canvas: CanvasSize): "reel" | "promo" {
+    return canvas === "1920x1080" ? "promo" : "reel";
+  }
+
+  function handlePrepareSpeech() {
+    if (!source || source.mode !== "villa" || characterId !== "host-a") return;
+    setSpeechReady(true);
+  }
+
+  function handleProduce() {
+    if (outputKind === "slide") {
+      handleGenerateStills();
+      return;
+    }
+    const narration =
+      characterId === "host-a" && mode === "villa"
+        ? narrationForCanvas(canvasSize)
+        : undefined;
+    void handleGenerateVideo(narration);
+  }
+
   async function handleGenerateVideo(narration?: "reel" | "promo") {
     const payload = buildGeneratePayload();
     if (!payload || !source) return;
@@ -444,7 +484,10 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("ctaLabel", ctaLabel);
       form.set("secondsPerSlide", String(secondsPerSlide));
       form.set("musicVolume", String(musicVolume));
-      if (narration) form.set("narration", narration);
+      if (narration) {
+        form.set("narration", narration);
+        form.set("canvas", canvasSize);
+      }
       if (musicFile) form.set("music", musicFile);
       else if (narration && musicKey) form.set("musicKey", musicKey);
 
@@ -785,65 +828,68 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
               </button>
             </div>
 
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-sm font-medium text-gray-800">
-                  {isCollageMode
-                    ? "Kolaj için görseller (tesis kapakları)"
-                    : "Galeri görselleri"}
-                </p>
-                <span className="text-xs text-gray-500">{selectedCountLabel}</span>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="text-sm">
+                <span className="mb-1 block font-medium text-gray-700">
+                  Slayt / Video
+                </span>
+                <div className="flex gap-2">
+                  {OUTPUT_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setOutputKind(option.id)}
+                      className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${
+                        outputKind === option.id
+                          ? "bg-teal-700 text-white"
+                          : "bg-white text-gray-700 ring-1 ring-gray-200"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              {isCollageMode ? (
-                <p className="mb-3 text-xs text-gray-500">
-                  Seçilen görseller 4’lü gruplar halinde kolaj slaytlara
-                  dönüştürülür. En fazla {maxImages} görsel.
+              <div className="text-sm">
+                <span className="mb-1 block font-medium text-gray-700">
+                  Görüntü ölçüsü
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {CANVAS_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setCanvasSize(option.id)}
+                      className={`rounded-xl px-3 py-2.5 text-sm font-semibold ${
+                        canvasSize === option.id
+                          ? "bg-gray-900 text-white"
+                          : "bg-white text-gray-700 ring-1 ring-gray-200"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  Ölçü, Bizim Kız videosuna uygulanır. Slayt görselleri 1080×1920 kalır.
                 </p>
-              ) : null}
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                {source.images.slice(0, maxImages === 8 ? 24 : maxImages).map(
-                  (url) => {
-                    const selected = selectedImages.includes(url);
-                    const order = selected
-                      ? selectedImages.indexOf(url) + 1
-                      : null;
-                    const item = source.imageItems.find(
-                      (entry) => entry.url === url
-                    );
-                    return (
-                      <button
-                        key={url}
-                        type="button"
-                        onClick={() => toggleImage(url)}
-                        title={item?.villaName}
-                        className={`relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition ${
-                          selected
-                            ? "border-teal-500 ring-2 ring-teal-100"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <Image
-                          src={url}
-                          alt={item?.villaName || ""}
-                          fill
-                          className="object-cover"
-                          unoptimized
-                        />
-                        {order != null ? (
-                          <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
-                            {order}
-                          </span>
-                        ) : null}
-                        {isCollageMode && item?.villaName ? (
-                          <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-1 text-[10px] font-medium text-white">
-                            {item.villaName}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  }
-                )}
               </div>
+              <label className="block text-sm sm:col-span-2">
+                <span className="mb-1 block font-medium text-gray-700">
+                  Karakter seçimi
+                </span>
+                <select
+                  value={characterId}
+                  onChange={(event) => {
+                    setCharacterId(event.target.value as "host-a" | "none");
+                    setSpeechReady(false);
+                  }}
+                  className="w-full rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
+                >
+                  <option value="host-a">Bizim Kız (Host A)</option>
+                  <option value="none">Karakter yok</option>
+                </select>
+              </label>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -916,7 +962,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
             <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
               <div className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-800">
                 <Music2 className="h-4 w-4 text-teal-600" />
-                Video müziği (opsiyonel)
+                Müzik seçimi
               </div>
               <p className="mb-3 text-xs text-gray-500">
                 Villa anlatımında örnek parça sesin altında çalar. İstersen
@@ -1006,73 +1052,47 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={!canGenerate || isPending}
-                onClick={handleGenerateStills}
-                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={
+                  mode !== "villa" ||
+                  characterId !== "host-a" ||
+                  source?.mode !== "villa"
+                }
+                onClick={handlePrepareSpeech}
+                className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ImageIcon className="h-4 w-4" />
-                )}
-                {isCollageMode
-                  ? "Kolaj story görselleri üret"
-                  : "Story görselleri üret"}
+                <Sparkles className="h-4 w-4" />
+                AI&apos;den Konuşma Metni Hazırla
               </button>
               <button
                 type="button"
-                disabled={!canGenerate || videoPending || isPending}
-                onClick={() => void handleGenerateVideo()}
-                className="inline-flex items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-sm font-semibold text-teal-800 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!canGenerate || isPending || videoPending}
+                onClick={handleProduce}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {videoPending ? (
+                {isPending || videoPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
+                ) : outputKind === "slide" ? (
+                  <ImageIcon className="h-4 w-4" />
                 ) : (
                   <Film className="h-4 w-4" />
                 )}
-                Story videosu üret (MP4)
+                {outputKind === "slide" ? "Slayt üret" : "Video üret"}
               </button>
-              {mode === "villa" ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={!canGenerate || videoPending || isPending}
-                    onClick={() => void handleGenerateVideo("reel")}
-                    className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {videoPending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Film className="h-4 w-4" />
-                    )}
-                    Host A Reels (9:16)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canGenerate || videoPending || isPending}
-                    onClick={() => void handleGenerateVideo("promo")}
-                    className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Host A tanıtım (16:9)
-                  </button>
-                </>
-              ) : null}
             </div>
-            {mode === "villa" && source?.mode === "villa" ? (
+            {speechReady && mode === "villa" && source?.mode === "villa" && characterId === "host-a" ? (
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
                 <p className="font-medium text-gray-900">
-                  Host A anlatımı bu tesis için şöyle kurulur
+                  Bizim Kız anlatımı
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  Bizim Kız her karede görünür.
+                  {canvasSize} ölçüsünde, seçili müzik sesin altında kalır.
                   {isBungalovMasal(source.name)
-                    ? " Reels metnini kendi sesiyle okur."
-                    : " Anlatım canlı bir kadın sesiyle okunur."}{" "}
-                  Örnek müzik sesin altında kalır. Sahne, cümle bitene kadar uzar.
+                    ? " Metni kendi sesiyle okur."
+                    : " Anlatım canlı bir kadın sesiyle okunur."}
                 </p>
                 <ol className="mt-3 space-y-2">
                   {buildNarrationScenes({
-                    format: "reel",
+                    format: narrationForCanvas(canvasSize),
                     name: source.name,
                     location: location || source.location,
                     guests: source.guests,
@@ -1090,6 +1110,68 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                 </ol>
               </div>
             ) : null}
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-sm font-medium text-gray-800">
+                  {isCollageMode
+                    ? "Kolaj için görseller (tesis kapakları)"
+                    : "Galeri görselleri"}
+                </p>
+                <span className="text-xs text-gray-500">{selectedCountLabel}</span>
+              </div>
+              {isCollageMode ? (
+                <p className="mb-3 text-xs text-gray-500">
+                  Seçilen görseller 4’lü gruplar halinde kolaj slaytlara
+                  dönüştürülür. En fazla {maxImages} görsel.
+                </p>
+              ) : null}
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                {source.images.slice(0, maxImages === 8 ? 24 : maxImages).map(
+                  (url) => {
+                    const selected = selectedImages.includes(url);
+                    const order = selected
+                      ? selectedImages.indexOf(url) + 1
+                      : null;
+                    const item = source.imageItems.find(
+                      (entry) => entry.url === url
+                    );
+                    return (
+                      <button
+                        key={url}
+                        type="button"
+                        onClick={() => toggleImage(url)}
+                        title={item?.villaName}
+                        className={`relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition ${
+                          selected
+                            ? "border-teal-500 ring-2 ring-teal-100"
+                            : "border-gray-200 hover:border-gray-300"
+                        }`}
+                      >
+                        <Image
+                          src={url}
+                          alt={item?.villaName || ""}
+                          fill
+                          className="object-cover"
+                          unoptimized
+                        />
+                        {order != null ? (
+                          <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
+                            {order}
+                          </span>
+                        ) : null}
+                        {isCollageMode && item?.villaName ? (
+                          <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-1 text-[10px] font-medium text-white">
+                            {item.villaName}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+            </div>
+
           </section>
 
           <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
