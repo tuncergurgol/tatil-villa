@@ -50,6 +50,8 @@ async function renderSlideClip(options: {
   seconds: number;
   fps: number;
   zoomIn: boolean;
+  width: number;
+  height: number;
 }): Promise<void> {
   const frames = Math.round(options.seconds * options.fps);
   const zoomExpr = options.zoomIn
@@ -63,7 +65,7 @@ async function renderSlideClip(options: {
     "-i",
     options.slidePath,
     "-vf",
-    `scale=${INSTAGRAM_STORY_WIDTH}:${INSTAGRAM_STORY_HEIGHT}:force_original_aspect_ratio=increase,crop=${INSTAGRAM_STORY_WIDTH}:${INSTAGRAM_STORY_HEIGHT},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${INSTAGRAM_STORY_WIDTH}x${INSTAGRAM_STORY_HEIGHT}:fps=${options.fps},format=yuv420p`,
+    `scale=${options.width}:${options.height}:force_original_aspect_ratio=increase,crop=${options.width}:${options.height},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${options.width}x${options.height}:fps=${options.fps},format=yuv420p`,
     "-t",
     String(options.seconds),
     "-c:v",
@@ -123,6 +125,8 @@ export type RenderInstagramStoryVideoOptions = {
   musicBuffer?: Buffer | null;
   musicExt?: string;
   musicVolume?: number;
+  width?: number;
+  height?: number;
 };
 
 /**
@@ -142,6 +146,8 @@ export async function renderInstagramStoryVideo(
     Math.max(2, options?.secondsPerSlide ?? 3)
   );
   const fps = options?.fps ?? 24;
+  const width = options?.width ?? INSTAGRAM_STORY_WIDTH;
+  const height = options?.height ?? INSTAGRAM_STORY_HEIGHT;
   const workDir = await mkdtemp(path.join(tmpdir(), "ig-story-"));
 
   try {
@@ -163,6 +169,8 @@ export async function renderInstagramStoryVideo(
         seconds: secondsPerSlide,
         fps,
         zoomIn: i % 2 === 0,
+        width,
+        height,
       });
       clipPaths.push(clipPath);
     }
@@ -253,6 +261,7 @@ function probeDuration(filePath: string): Promise<number> {
 export type RenderNarratedVideoOptions = {
   frames: Buffer[];
   voiceBuffers: Buffer[];
+  talkClipPaths?: Array<string | null>;
   minDurations: number[];
   width: number;
   height: number;
@@ -296,7 +305,7 @@ export async function renderNarratedVideo(
         "-i",
         rawVoice,
         "-af",
-        `highpass=f=80,apad=whole_dur=${visual.toFixed(3)},atrim=0:${visual.toFixed(3)}`,
+        `apad=whole_dur=${visual.toFixed(3)},atrim=0:${visual.toFixed(3)}`,
         "-ar",
         "48000",
         "-ac",
@@ -316,29 +325,63 @@ export async function renderNarratedVideo(
         i % 2 === 0
           ? "min(1+0.0012*on\\,1.08)"
           : "if(eq(on\\,1)\\,1.08\\,max(1.08-0.0012*on\\,1))";
-      await runFfmpeg([
-        "-y",
-        "-loop",
-        "1",
-        "-i",
-        slidePath,
-        "-vf",
-        `scale=${options.width}:${options.height}:force_original_aspect_ratio=increase,crop=${options.width}:${options.height},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${options.width}x${options.height}:fps=${fps},format=yuv420p`,
-        "-frames:v",
-        String(frames),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-crf",
-        "23",
-        "-pix_fmt",
-        "yuv420p",
-        "-an",
-        "-r",
-        String(fps),
-        clipPath,
-      ]);
+      const talkPath = options.talkClipPaths?.[i] ?? null;
+      const zoom = `scale=${options.width}:${options.height}:force_original_aspect_ratio=increase,crop=${options.width}:${options.height},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${options.width}x${options.height}:fps=${fps}`;
+      if (talkPath) {
+        const portrait = options.height > options.width;
+        const hostH = portrait ? 1240 : 820;
+        const hostX = portrait ? 36 : 48;
+        const hostY = portrait ? "main_h-overlay_h-200" : "main_h-overlay_h-80";
+        await runFfmpeg([
+          "-y",
+          "-loop",
+          "1",
+          "-i",
+          slidePath,
+          "-i",
+          talkPath,
+          "-filter_complex",
+          `[0:v]${zoom}[bg];[1:v]fps=${fps},scale=-2:${hostH},format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto,format=yuv420p`,
+          "-frames:v",
+          String(frames),
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-an",
+          "-r",
+          String(fps),
+          clipPath,
+        ]);
+      } else {
+        await runFfmpeg([
+          "-y",
+          "-loop",
+          "1",
+          "-i",
+          slidePath,
+          "-vf",
+          `${zoom},format=yuv420p`,
+          "-frames:v",
+          String(frames),
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-an",
+          "-r",
+          String(fps),
+          clipPath,
+        ]);
+      }
       clipPaths.push(clipPath);
     }
 

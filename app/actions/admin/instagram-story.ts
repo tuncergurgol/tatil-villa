@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { generateInstagramStoryStills } from "@/lib/instagram-story/generate";
-import { INSTAGRAM_STORY_MODES } from "@/lib/instagram-story/types";
+import { INSTAGRAM_STORY_MODES, STORY_CANVAS_SIZES } from "@/lib/instagram-story/types";
 import { listInstagramStorySites } from "@/lib/instagram-story/sites";
 import {
   getInstagramStoryCategory,
@@ -28,6 +28,7 @@ const generateSchema = z
     location: z.string().max(120).optional(),
     ctaLabel: z.string().max(80).optional(),
     secondsPerSlide: z.coerce.number().min(2).max(8).optional(),
+    canvas: z.enum(STORY_CANVAS_SIZES).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "villa" && !value.villaId) {

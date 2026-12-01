@@ -120,9 +120,13 @@ async function prepareTile(
     .toBuffer();
 }
 
-async function buildCollageCanvas(photoBuffers: Buffer[]): Promise<Buffer> {
-  const W = INSTAGRAM_STORY_WIDTH;
-  const H = INSTAGRAM_STORY_HEIGHT;
+async function buildCollageCanvas(
+  photoBuffers: Buffer[],
+  width = INSTAGRAM_STORY_WIDTH,
+  height = INSTAGRAM_STORY_HEIGHT
+): Promise<Buffer> {
+  const W = width;
+  const H = height;
   const buffers = photoBuffers.slice(0, 6);
   if (buffers.length === 0) {
     throw new Error("Kolaj için en az bir görsel gerekli");
@@ -162,41 +166,66 @@ async function applyStoryBranding(
     tagline: string;
     ctaLabel: string;
     accentColor?: string;
+    width?: number;
+    height?: number;
   }
 ): Promise<Buffer> {
   const fonts = resolveStoryFontPair();
   const accent = normalizeHex(input.accentColor);
-  const W = INSTAGRAM_STORY_WIDTH;
-  const H = INSTAGRAM_STORY_HEIGHT;
+  const W = input.width ?? INSTAGRAM_STORY_WIDTH;
+  const H = input.height ?? INSTAGRAM_STORY_HEIGHT;
+  const landscape = W > H;
+  const scale = landscape ? H / 1080 : W / INSTAGRAM_STORY_WIDTH;
+  const pad = Math.round((landscape ? 64 : 90) * (landscape ? 1 : scale));
+  const topFade = landscape ? Math.round(H * 0.22) : Math.round(H * 0.224);
+  const bottomFade = landscape ? Math.round(H * 0.42) : Math.round(H * 0.385);
+  const bottomY = H - bottomFade;
 
   let logoComposite: { input: Buffer; left: number; top: number } | null =
     null;
+  const logoTargetW = Math.round((landscape ? 280 : 420) * (landscape ? 1 : scale));
+  const plateW = Math.round(logoTargetW + 40);
+  const plateH = Math.round((landscape ? 96 : 150) * (landscape ? 1 : scale));
+  const plateX = pad - 20;
+  const plateY = landscape ? 36 : Math.round(86 * scale);
 
   if (input.logoBuffer && input.logoBuffer.length > 0) {
     const logoPng = await sharp(input.logoBuffer, {
       failOn: "none",
       density: 400,
     })
-      .resize({ width: 420, withoutEnlargement: false })
+      .resize({ width: logoTargetW, withoutEnlargement: false })
       .png()
       .toBuffer();
     const logoMeta = await sharp(logoPng).metadata();
-    const logoW = logoMeta.width ?? 420;
-    const logoH = logoMeta.height ?? 168;
+    const logoW = logoMeta.width ?? logoTargetW;
+    const logoH = logoMeta.height ?? Math.round(logoTargetW * 0.4);
     logoComposite = {
       input: logoPng,
-      left: 70 + Math.round((460 - logoW) / 2),
-      top: 86 + Math.round((150 - logoH) / 2),
+      left: plateX + Math.round((plateW - logoW) / 2),
+      top: plateY + Math.round((plateH - logoH) / 2),
     };
   }
 
   const ctaText = input.ctaLabel.trim() || "tatildeyiz.com.tr";
+  const tagSize = Math.round(28 * scale);
+  const locSize = Math.round((landscape ? 28 : 32) * scale);
+  const metaSize = Math.round(26 * scale);
+  const ctaSize = Math.round(28 * scale);
   const ctaWidth = Math.min(
-    820,
-    Math.max(360, estimateTextWidth(ctaText, 28) + 80)
+    Math.round(W * 0.72),
+    Math.max(Math.round(280 * scale), estimateTextWidth(ctaText, ctaSize) + 80)
   );
-  const displayName = truncateDisplay(input.name, 28);
-  const nameFontSize = displayName.length > 22 ? 52 : 64;
+  const displayName = truncateDisplay(input.name, landscape ? 34 : 28);
+  const nameFontSize = Math.round((displayName.length > 22 ? 52 : 64) * (landscape ? 0.72 : scale));
+  const textX = pad;
+  const tagY = landscape ? bottomY + Math.round(bottomFade * 0.28) : Math.round(H * 0.771);
+  const nameY = tagY + Math.round(nameFontSize * 1.35);
+  const locY = nameY + Math.round(locSize * 2);
+  const metaRectY = locY + Math.round(locSize * 0.7);
+  const metaTextY = metaRectY + Math.round(metaSize * 1.35);
+  const ctaY = metaRectY + Math.round(72 * scale);
+  const ctaTextY = ctaY + Math.round(46 * scale);
 
   const overlay = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
 <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
@@ -215,20 +244,20 @@ async function applyStoryBranding(
       <stop offset="100%" stop-color="#041016" stop-opacity="0.88"/>
     </linearGradient>
   </defs>
-  <rect width="${W}" height="430" fill="url(#topFade)"/>
-  <rect y="1180" width="${W}" height="740" fill="url(#bottomFade)"/>
+  <rect width="${W}" height="${topFade}" fill="url(#topFade)"/>
+  <rect y="${bottomY}" width="${W}" height="${bottomFade}" fill="url(#bottomFade)"/>
   ${
     logoComposite
-      ? `<rect x="70" y="86" rx="28" ry="28" width="460" height="150" fill="#ffffff" fill-opacity="0.94"/>`
+      ? `<rect x="${plateX}" y="${plateY}" rx="28" ry="28" width="${plateW}" height="${plateH}" fill="#ffffff" fill-opacity="0.94"/>`
       : ""
   }
-  <text x="90" y="1480" font-family="StorySans" font-size="28" letter-spacing="3.2" fill="#f8fafc">${escapeXml(input.tagline.toUpperCase())}</text>
-  <text x="90" y="1572" font-family="StorySansBold" font-size="${nameFontSize}" fill="#ffffff">${escapeXml(displayName)}</text>
-  <text x="90" y="1638" font-family="StorySans" font-size="32" fill="#e2e8f0">${escapeXml(truncateDisplay(input.location, 42))}</text>
-  <rect x="90" y="1674" rx="22" ry="22" width="620" height="56" fill="#ffffff" fill-opacity="0.16"/>
-  <text x="118" y="1712" font-family="StorySans" font-size="26" fill="#ffffff">${escapeXml(truncateDisplay(input.meta, 44))}</text>
-  <rect x="90" y="1760" rx="32" ry="32" width="${ctaWidth}" height="72" fill="${accent}"/>
-  <text x="132" y="1806" font-family="StorySansBold" font-size="28" fill="#ffffff">${escapeXml(ctaText)}</text>
+  <text x="${textX}" y="${tagY}" font-family="StorySans" font-size="${tagSize}" letter-spacing="3.2" fill="#f8fafc">${escapeXml(input.tagline.toUpperCase())}</text>
+  <text x="${textX}" y="${nameY}" font-family="StorySansBold" font-size="${nameFontSize}" fill="#ffffff">${escapeXml(displayName)}</text>
+  <text x="${textX}" y="${locY}" font-family="StorySans" font-size="${locSize}" fill="#e2e8f0">${escapeXml(truncateDisplay(input.location, 42))}</text>
+  <rect x="${textX}" y="${metaRectY}" rx="22" ry="22" width="${Math.min(Math.round(W * 0.62), 760)}" height="${Math.round(56 * scale)}" fill="#ffffff" fill-opacity="0.16"/>
+  <text x="${textX + 28}" y="${metaTextY}" font-family="StorySans" font-size="${metaSize}" fill="#ffffff">${escapeXml(truncateDisplay(input.meta, 44))}</text>
+  <rect x="${textX}" y="${ctaY}" rx="32" ry="32" width="${ctaWidth}" height="${Math.round(72 * scale)}" fill="${accent}"/>
+  <text x="${textX + 42}" y="${ctaTextY}" font-family="StorySansBold" font-size="${ctaSize}" fill="#ffffff">${escapeXml(ctaText)}</text>
 </svg>`);
 
   const layers: OverlayOptions[] = [{ input: overlay, left: 0, top: 0 }];
@@ -243,17 +272,17 @@ async function applyStoryBranding(
 export async function composeInstagramStoryFrame(
   input: InstagramStoryComposeInput
 ): Promise<Buffer> {
-  const photoBuf = await prepareTile(
-    input.photoBuffer,
-    INSTAGRAM_STORY_WIDTH,
-    INSTAGRAM_STORY_HEIGHT
-  );
-  return applyStoryBranding(photoBuf, input);
+  const width = input.width ?? INSTAGRAM_STORY_WIDTH;
+  const height = input.height ?? INSTAGRAM_STORY_HEIGHT;
+  const photoBuf = await prepareTile(input.photoBuffer, width, height);
+  return applyStoryBranding(photoBuf, { ...input, width, height });
 }
 
 export async function composeInstagramStoryCollage(
   input: InstagramStoryCollageComposeInput
 ): Promise<Buffer> {
-  const canvas = await buildCollageCanvas(input.photoBuffers);
-  return applyStoryBranding(canvas, input);
+  const width = input.width ?? INSTAGRAM_STORY_WIDTH;
+  const height = input.height ?? INSTAGRAM_STORY_HEIGHT;
+  const canvas = await buildCollageCanvas(input.photoBuffers, width, height);
+  return applyStoryBranding(canvas, { ...input, width, height });
 }

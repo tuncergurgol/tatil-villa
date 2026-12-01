@@ -1,6 +1,18 @@
 export const INSTAGRAM_STORY_WIDTH = 1080;
 export const INSTAGRAM_STORY_HEIGHT = 1920;
 
+export const STORY_CANVAS_SIZES = ["1080x1920", "1920x1080", "1920x1920"] as const;
+export type StoryCanvasSize = (typeof STORY_CANVAS_SIZES)[number];
+
+export function storyCanvasPixels(canvas?: StoryCanvasSize | null): {
+  width: number;
+  height: number;
+} {
+  if (canvas === "1920x1080") return { width: 1920, height: 1080 };
+  if (canvas === "1920x1920") return { width: 1920, height: 1920 };
+  return { width: INSTAGRAM_STORY_WIDTH, height: INSTAGRAM_STORY_HEIGHT };
+}
+
 export const INSTAGRAM_STORY_MODES = ["villa", "category", "region"] as const;
 export type InstagramStoryMode = (typeof INSTAGRAM_STORY_MODES)[number];
 
@@ -25,6 +37,8 @@ export type InstagramStoryComposeInput = {
   tagline: string;
   ctaLabel: string;
   accentColor?: string;
+  width?: number;
+  height?: number;
 };
 
 export type InstagramStoryCollageComposeInput = {
@@ -36,6 +50,8 @@ export type InstagramStoryCollageComposeInput = {
   tagline: string;
   ctaLabel: string;
   accentColor?: string;
+  width?: number;
+  height?: number;
 };
 
 export type InstagramStorySlideResult = {

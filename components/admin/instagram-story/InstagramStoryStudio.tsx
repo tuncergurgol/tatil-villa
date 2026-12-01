@@ -425,6 +425,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       meta,
       location,
       ctaLabel,
+      canvas: canvasSize,
     };
   }
 
@@ -485,10 +486,8 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("ctaLabel", ctaLabel);
       form.set("secondsPerSlide", String(secondsPerSlide));
       form.set("musicVolume", String(musicVolume));
-      if (narration) {
-        form.set("narration", narration);
-        form.set("canvas", canvasSize);
-      }
+      form.set("canvas", canvasSize);
+      if (narration) form.set("narration", narration);
       if (musicFile) form.set("music", musicFile);
       else if (narration && musicKey) form.set("musicKey", musicKey);
 
@@ -878,9 +877,6 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     </button>
                   ))}
                 </div>
-                <p className="mt-1 text-xs text-gray-500">
-                  Ölçü, Bizim Kız videosuna uygulanır. Slayt görselleri 1080×1920 kalır.
-                </p>
               </div>
               <label className="block text-sm sm:col-span-2">
                 <span className="mb-1 block font-medium text-gray-700">
@@ -1095,7 +1091,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                 <p className="mt-1 text-xs text-gray-500">
                   {canvasSize} ölçüsünde, seçili müzik sesin altında kalır.
                   {isBungalovMasal(source.name)
-                    ? " Metni kendi sesiyle okur."
+                    ? " Reels ölçüsünde arka plansız, kendi sesiyle konuşur; dudak hareketi sese uyar."
                     : " Anlatım canlı bir kadın sesiyle okunur."}
                 </p>
                 <ol className="mt-3 space-y-2">

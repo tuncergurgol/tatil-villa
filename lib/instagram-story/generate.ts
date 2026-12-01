@@ -8,7 +8,7 @@ import {
   buildNarrationScenes,
   type NarrationFormat,
 } from "@/lib/instagram-story/reel-script";
-import { readHostPortrait } from "@/lib/instagram-story/host-assets";
+import { hostTalkClipPath } from "@/lib/instagram-story/host-assets";
 import { synthesizeHostLine } from "@/lib/instagram-story/host-voice";
 import { renderInstagramStoryVideo, renderNarratedVideo } from "@/lib/instagram-story/video";
 import {
@@ -17,10 +17,12 @@ import {
   getInstagramStoryVilla,
   readPublicAssetBuffer,
 } from "@/lib/queries/instagram-story";
-import type {
-  InstagramStoryMode,
-  InstagramStorySlideResult,
-  InstagramStorySourcePayload,
+import {
+  storyCanvasPixels,
+  type InstagramStoryMode,
+  type InstagramStorySlideResult,
+  type InstagramStorySourcePayload,
+  type StoryCanvasSize,
 } from "@/lib/instagram-story/types";
 import { slugifyTurkish } from "@/lib/tatildeyiz-next-data";
 
@@ -42,7 +44,7 @@ export type GenerateInstagramStoryInput = {
   musicExt?: string;
   musicVolume?: number;
   narration?: NarrationFormat;
-  canvas?: "1080x1920" | "1920x1080" | "1920x1920";
+  canvas?: StoryCanvasSize;
 };
 
 function assertOwnedImage(url: string, allowed: Set<string>) {
@@ -126,6 +128,7 @@ export async function generateInstagramStoryStills(
     (input.tagline ?? source.defaultTagline).trim() || source.defaultTagline;
   const ctaLabel = (input.ctaLabel ?? defaultCta).trim() || defaultCta;
   const slug = slugifyTurkish(name) || source.slug || "story";
+  const { width, height } = storyCanvasPixels(input.canvas);
 
   const frames: Buffer[] = [];
   const slides: InstagramStorySlideResult[] = [];
@@ -146,6 +149,8 @@ export async function generateInstagramStoryStills(
         tagline,
         ctaLabel,
         accentColor,
+        width,
+        height,
       });
 
       frames.push(frame);
@@ -179,6 +184,8 @@ export async function generateInstagramStoryStills(
         tagline,
         ctaLabel,
         accentColor,
+        width,
+        height,
       });
 
       frames.push(frame);
@@ -199,11 +206,14 @@ export async function generateInstagramStoryVideoBuffer(
   input: GenerateInstagramStoryInput
 ): Promise<{ fileName: string; buffer: Buffer; villaName: string }> {
   const { villaName, frames } = await generateInstagramStoryStills(input);
+  const { width, height } = storyCanvasPixels(input.canvas);
   const buffer = await renderInstagramStoryVideo(frames, {
     secondsPerSlide: input.secondsPerSlide,
     musicBuffer: input.musicBuffer,
     musicExt: input.musicExt,
     musicVolume: input.musicVolume,
+    width,
+    height,
   });
   const slug = slugifyTurkish(villaName) || "story";
   const suffix =
@@ -243,8 +253,7 @@ export async function generateHostNarratedVideoBuffer(
   const location = (input.location ?? source.location).trim() || source.location;
   const canvas =
     input.canvas ?? (input.narration === "promo" ? "1920x1080" : "1080x1920");
-  const width = canvas === "1080x1920" ? 1080 : 1920;
-  const height = canvas === "1920x1080" ? 1080 : 1920;
+  const { width, height } = storyCanvasPixels(canvas);
   const format: NarrationFormat = canvas === "1920x1080" ? "promo" : "reel";
   const scenes = buildNarrationScenes({
     format,
@@ -259,6 +268,7 @@ export async function generateHostNarratedVideoBuffer(
 
   const frames: Buffer[] = [];
   const voiceBuffers: Buffer[] = [];
+  const talkClipPaths: Array<string | null> = [];
   for (let i = 0; i < scenes.length; i += 1) {
     const scene = scenes[i]!;
     const photoUrl = imageUrls[i % imageUrls.length]!;
@@ -268,7 +278,6 @@ export async function generateHostNarratedVideoBuffer(
       await composeNarrationFrame({
         photoBuffer,
         logoBuffer,
-        hostBuffer: await readHostPortrait(i),
         villaName: source.name,
         overlay: scene.overlay,
         width,
@@ -276,11 +285,13 @@ export async function generateHostNarratedVideoBuffer(
       })
     );
     voiceBuffers.push(await synthesizeHostLine(scene.speech, format, i));
+    talkClipPaths.push(await hostTalkClipPath(format, i, scene.speech));
   }
 
   const buffer = await renderNarratedVideo({
     frames,
     voiceBuffers,
+    talkClipPaths,
     minDurations: scenes.map((scene) => scene.minSeconds),
     width,
     height,
