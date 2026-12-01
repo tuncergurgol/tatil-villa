@@ -35,6 +35,31 @@ export async function readPromoMusic(key: string): Promise<Buffer | null> {
  * Bungalov Masal cümleleri, Bizim Kız'ın kendi okumasıyla durur.
  * Dosya yoksa null döner; o zaman canlı yedek ses kullanılır.
  */
+/** Konuşan ağız klibi varsa yolu döner. Dosya yoksa video sabit kareyle devam eder. */
+export async function hostTalkClipPath(
+  format: NarrationFormat,
+  sceneIndex: number,
+  speech: string
+): Promise<string | null> {
+  const scenes = buildNarrationScenes({
+    format,
+    name: "Bungalov Masal",
+    location: "Fethiye",
+    guests: 2,
+    bedrooms: 1,
+  });
+  const expected = scenes[sceneIndex]?.speech;
+  if (!expected || expected !== speech) return null;
+  const id = String(sceneIndex + 1).padStart(2, "0");
+  const filePath = publicFile("promo", "host-a", "talk", `${format}-${id}.mp4`);
+  try {
+    await access(filePath);
+    return filePath;
+  } catch {
+    return null;
+  }
+}
+
 export async function readHostVoiceTake(
   format: NarrationFormat,
   sceneIndex: number,
