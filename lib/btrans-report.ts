@@ -341,11 +341,11 @@ export function buildBtransXml(input: {
     `      <islemsayisi>${input.islemXmlBlocks.length}</islemsayisi>`,
     "    </ozel>",
     "  </protokol>",
-    // gunubirlikson.xsd: islemler varsa içinde en az bir islem zorunlu.
-    // Sıfır işlemde boş <islemler/> şema hatası verir; öğe yazılmaz.
-    ...(input.islemXmlBlocks.length > 0
-      ? ["  <islemler>", ...input.islemXmlBlocks, "  </islemler>"]
-      : []),
+    // gunubirlikson.xsd islemler öğesini ve içinde en az bir islem ister.
+    // İşlem yokken ne boş islemler ne de öğenin atlanması doğrulamadan geçer.
+    "  <islemler>",
+    ...input.islemXmlBlocks,
+    "  </islemler>",
     "</vimveritransferi>",
   ].join("\n");
 }

@@ -273,6 +273,30 @@ export async function generateBtransReport(input: {
     );
   }
 
+  const warnings = [
+    "Tapu alanları (zemin/yevmiye no) ve cadde/sokak/kapı no kılavuza göre '0' geçildi.",
+  ];
+  if (incomplete.length > 0) {
+    warnings.push(
+      `${incomplete.length} rezervasyon, zorunlu alanları (IBAN 26 hane / ev sahibi TC-VKN / cep / il-ilçe kodu) eksik veya hatalı olduğu için DOSYAYA ALINMADI. Aşağıdaki listeden eksikleri tamamlayıp tekrar üretin.`
+    );
+  }
+
+  if (islemXmlBlocks.length === 0) {
+    return {
+      xml: "",
+      filename: buildBtransFilename(year, month),
+      count: 0,
+      incompleteCount: incomplete.length,
+      incomplete,
+      warnings,
+      error:
+        incomplete.length > 0
+          ? "Dosyaya girecek tam rezervasyon kalmadı. GİB şeması en az bir islem istiyor; eksikleri tamamlamadan XML doğrulamadan geçmez."
+          : "Bu ay onaylı rezervasyon yok. GİB gunubirlikson.xsd hem islemler hem içinde en az bir islem istiyor. İşlem olmayan dosya boş da yazılsa, öğe atılsa da reddedilir. XML oluşturulmadı.",
+    };
+  }
+
   const xml = buildBtransXml({
     companyTaxNumber: companySettings.taxNumber,
     companyTitle: companySettings.companyTitle,
@@ -281,20 +305,6 @@ export async function generateBtransReport(input: {
     month,
     islemXmlBlocks,
   });
-
-  const warnings = [
-    "Tapu alanları (zemin/yevmiye no) ve cadde/sokak/kapı no kılavuza göre '0' geçildi.",
-  ];
-  if (islemXmlBlocks.length === 0) {
-    warnings.push(
-      "Bu ay için dosyaya girecek onaylı rezervasyon yok. GİB şeması boş islemler öğesini reddettiği için XML'e islemler yazılmadı."
-    );
-  }
-  if (incomplete.length > 0) {
-    warnings.push(
-      `${incomplete.length} rezervasyon, zorunlu alanları (IBAN 26 hane / ev sahibi TC-VKN / cep / il-ilçe kodu) eksik veya hatalı olduğu için DOSYAYA ALINMADI. Aşağıdaki listeden eksikleri tamamlayıp tekrar üretin.`
-    );
-  }
 
   return {
     xml,
