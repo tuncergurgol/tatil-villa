@@ -45,7 +45,7 @@ export type AssistantSearchState = {
   regionAny?: boolean;
   amenityNames?: string[];
   amenitiesCollected?: boolean;
-  /** Son arama özellik filtresiyle boş döndü. Yeni özellik gelince eski özellik silinir. */
+  /** Son arama bu özelliklerle villa bulamadı. Yeni özellik eski listeyi değiştirir. */
   unmetAmenities?: boolean;
   phoneCollected?: boolean;
   /** Bu sorguda WhatsApp ile gönderilmiş villa id'leri. */

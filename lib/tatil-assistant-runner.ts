@@ -399,10 +399,7 @@ async function deliverAssistantOffers(input: {
   if (offerBatch.length === 0) {
     const keepCriteria = !more;
     const nextState = keepCriteria
-      ? {
-          ...searchState,
-          unmetAmenities: Boolean(searchState.amenityNames?.length),
-        }
+      ? { ...searchState, unmetAmenities: true }
       : refreshCriteriaState(searchState);
     const looking = await describeAssistantSearch(searchState);
     const missingPrice = keepCriteria ? await missingRegionPriceReply(searchState) : "";
