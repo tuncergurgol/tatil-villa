@@ -18,7 +18,7 @@ type GraphPage<T> = GraphError & {
   paging?: { next?: string; cursors?: { after?: string } };
 };
 
-type GraphParticipant = { id?: string; name?: string };
+type GraphParticipant = { id?: string; name?: string; username?: string };
 type GraphMessage = {
   id?: string;
   message?: string;
@@ -85,11 +85,11 @@ function cleanGraphError(error: unknown) {
   return message.replace(/EAA[A-Za-z0-9]+/g, "[token]");
 }
 
-async function readGraph<T>(token: string, url: string): Promise<T> {
+async function readGraph<T>(token: string, url: string, timeoutMs = 25_000): Promise<T> {
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     cache: "no-store",
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const data = (await response.json()) as T & GraphError;
   if (!response.ok) {
@@ -158,6 +158,10 @@ function safeText(value: string) {
 function messageText(value: string | undefined) {
   const text = value?.trim() ?? "";
   return text || "[medya]";
+}
+
+function participantLabel(person: GraphParticipant | undefined) {
+  return person?.name?.trim() || person?.username?.trim() || "";
 }
 
 function parseTime(value: string | undefined, fallback: Date) {
@@ -278,7 +282,7 @@ function mapStoredMessages(
       externalId: row.id,
       text: messageText(row.message),
       fromPage: Boolean(row.from?.id && own.has(row.from.id)),
-      senderName: row.from?.name?.trim() || "",
+      senderName: participantLabel(row.from),
       sentAt: parseTime(row.created_time, fallback),
     });
   }
@@ -405,6 +409,59 @@ export async function syncMetaInbox(full: boolean) {
   return { error: errors[0] ?? null };
 }
 
+async function readInstagramConversationPage(token: string, url: string, attempts: number) {
+  let last: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await readGraph<GraphPage<GraphConversation>>(token, url, 40_000);
+    } catch (error) {
+      last = error;
+      if (!isHeavyGraphError(error) || attempt === attempts - 1) throw error;
+    }
+  }
+  throw last;
+}
+
+async function walkInstagramConversationIds(
+  token: string,
+  owner: string,
+  folder: string,
+  maxPages: number,
+  ids: string[]
+) {
+  const params: Record<string, string> = {
+    platform: "instagram",
+    limit: "1",
+    fields: "id",
+  };
+  if (folder) params.folder = folder;
+  let after = "";
+  const pageCap = maxPages > 1 ? 40 : 1;
+  const attempts = maxPages > 1 ? 3 : 1;
+  for (let page = 0; page < pageCap; page += 1) {
+    const query = after ? { ...params, after } : params;
+    let data: GraphPage<GraphConversation>;
+    try {
+      data = await readInstagramConversationPage(
+        token,
+        graphUrl(`${owner}/conversations`, query),
+        attempts
+      );
+    } catch (error) {
+      if (isHeavyGraphError(error)) return;
+      throw error;
+    }
+    const rows = data.data ?? [];
+    if (rows.length === 0) return;
+    for (const row of rows) {
+      if (row.id && !ids.includes(row.id)) ids.push(row.id);
+    }
+    const nextAfter = data.paging?.cursors?.after ?? "";
+    if (!data.paging?.next || !nextAfter || nextAfter === after) return;
+    after = nextAfter;
+  }
+}
+
 async function listInstagramConversationIds(
   token: string,
   pageId: string,
@@ -416,19 +473,8 @@ async function listInstagramConversationIds(
   const owners = igId && maxPages > 1 ? [pageId, igId] : [pageId];
   for (const owner of owners) {
     for (const folder of folders) {
-      const params: Record<string, string> = {
-        platform: "instagram",
-        limit: "1",
-        fields: "id",
-      };
-      if (folder) params.folder = folder;
       try {
-        const page = await readGraph<GraphPage<GraphConversation>>(
-          token,
-          graphUrl(`${owner}/conversations`, params)
-        );
-        const id = page.data?.[0]?.id;
-        if (id && !ids.includes(id)) ids.push(id);
+        await walkInstagramConversationIds(token, owner, folder, maxPages, ids);
       } catch (error) {
         if (isPermissionError(error) && ids.length === 0 && owner === pageId && !folder) {
           throw error;
@@ -446,19 +492,42 @@ async function saveInstagramConversation(
   conversationId: string,
   maxPages: number
 ) {
-  const row = await readGraph<GraphConversation>(
-    token,
-    graphUrl(conversationId, {
-      fields: "updated_time,unread_count,snippet,participants",
-    })
-  );
-  const messagePage = await readGraph<GraphPage<GraphMessage>>(
-    token,
-    graphUrl(`${conversationId}/messages`, {
-      limit: "20",
-      fields: "id,message,from,created_time",
-    })
-  );
+  let row: GraphConversation;
+  try {
+    row = await readGraph<GraphConversation>(
+      token,
+      graphUrl(conversationId, {
+        fields: "updated_time,unread_count,snippet,participants{id,name,username}",
+      })
+    );
+  } catch (error) {
+    if (isPermissionError(error)) throw error;
+    row = await readGraph<GraphConversation>(
+      token,
+      graphUrl(conversationId, {
+        fields: "updated_time,unread_count,snippet,participants",
+      })
+    );
+  }
+  let messagePage: GraphPage<GraphMessage>;
+  try {
+    messagePage = await readGraph<GraphPage<GraphMessage>>(
+      token,
+      graphUrl(`${conversationId}/messages`, {
+        limit: "20",
+        fields: "id,message,from{id,name,username},created_time",
+      })
+    );
+  } catch (error) {
+    if (isPermissionError(error)) throw error;
+    messagePage = await readGraph<GraphPage<GraphMessage>>(
+      token,
+      graphUrl(`${conversationId}/messages`, {
+        limit: "20",
+        fields: "id,message,from,created_time",
+      })
+    );
+  }
   const people = row.participants?.data ?? [];
   const customer = people.find(
     (person) => person.id && person.id !== pageId && person.id !== igId
@@ -468,7 +537,7 @@ async function saveInstagramConversation(
   const extra = await readNextPages<GraphMessage>(
     token,
     messagePage.paging?.next,
-    maxPages > 1 ? 2 : 0
+    maxPages > 1 ? 12 : 0
   );
   const messages = mapStoredMessages(
     pageId,
@@ -481,24 +550,29 @@ async function saveInstagramConversation(
       externalId: `snippet:ig:${psid}:${fallback.getTime()}`,
       text: row.snippet,
       fromPage: false,
-      senderName: customer?.name?.trim() || "",
+      senderName: participantLabel(customer),
       sentAt: fallback,
     });
   }
-  if (messages.length === 0) return;
+  if (messages.length === 0) return false;
   await saveThread({
     channel: "instagram",
     externalId: `instagram:${psid}`,
-    title: customer?.name?.trim() || "Instagram",
+    title: participantLabel(customer) || "Instagram",
     participantId: psid,
     replyExternalId: psid,
     unreadCount: row.unread_count ?? 0,
     unreadMode: "absolute",
     messages,
   });
+  return true;
 }
 
-async function syncInstagram(token: string, pageId: string, maxPages: number) {
+async function importInstagramConversations(
+  token: string,
+  pageId: string,
+  maxPages: number
+) {
   const page = await readGraph<{
     instagram_business_account?: { id?: string };
     connected_instagram_account?: { id?: string };
@@ -511,14 +585,37 @@ async function syncInstagram(token: string, pageId: string, maxPages: number) {
   const igId =
     page.instagram_business_account?.id || page.connected_instagram_account?.id || "";
   const conversationIds = await listInstagramConversationIds(token, pageId, igId, maxPages);
+  let saved = 0;
   for (const conversationId of conversationIds) {
     try {
-      await saveInstagramConversation(token, pageId, igId, conversationId, maxPages);
+      const wrote = await saveInstagramConversation(token, pageId, igId, conversationId, maxPages);
+      if (wrote) saved += 1;
     } catch (error) {
       if (!isHeavyGraphError(error) && !isPermissionError(error)) throw error;
     }
   }
+  return { igId, conversations: conversationIds.length, saved };
+}
 
+export async function syncInstagramInbox(full: boolean) {
+  const settings = await prisma.companySettings.findUnique({
+    where: { id: "default" },
+    select: { facebookLeadPageId: true, facebookLeadPageAccessToken: true },
+  });
+  const token = settings?.facebookLeadPageAccessToken?.trim() ?? "";
+  const pageId = settings?.facebookLeadPageId?.trim() || "180607808991759";
+  if (!token) return { error: "Sayfa tokeni yok", conversations: 0, saved: 0 };
+  try {
+    const stats = await importInstagramConversations(token, pageId, full ? FULL_CONVERSATION_PAGES : 1);
+    return { error: null, conversations: stats.conversations, saved: stats.saved };
+  } catch (error) {
+    if (isPermissionError(error)) return { error: null, conversations: 0, saved: 0 };
+    return { error: cleanGraphError(error), conversations: 0, saved: 0 };
+  }
+}
+
+async function syncInstagram(token: string, pageId: string, maxPages: number) {
+  const { igId } = await importInstagramConversations(token, pageId, maxPages);
   if (!igId) return;
   const profile = await readGraph<{ username?: string }>(
     token,
