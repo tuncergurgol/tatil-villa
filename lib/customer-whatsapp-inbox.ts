@@ -1,3 +1,4 @@
+import { registerInboxPeople } from "@/lib/customer-crm";
 import { prisma } from "@/lib/db";
 import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
 import { getCompanySettings } from "@/lib/queries/company-settings";
@@ -87,6 +88,11 @@ function isDirectChat(chat: OverviewChat, chatId: string) {
   return true;
 }
 
+function phoneDigitsFromChatId(chatId: string) {
+  if (!/@(c\.us|s\.whatsapp\.net)$/i.test(chatId)) return "";
+  return phoneDigitsFromName(chatId.split("@")[0] ?? "");
+}
+
 function phoneDigitsFromName(name: string) {
   const digits = name.replace(/\D/g, "");
   if (digits.startsWith("90") && digits.length >= 12) {
@@ -129,7 +135,8 @@ function toChat(chat: OverviewChat): CustomerWhatsappChat | null {
   if (!isDirectChat(chat, id)) return null;
 
   const rawName = (chat.name || chat._chat?.name || "").trim();
-  const phoneDigits = phoneDigitsFromName(rawName);
+  const phoneDigits =
+    phoneDigitsFromName(rawName) || phoneDigitsFromChatId(id);
   const text = messageText(chat.lastMessage);
   const media = chat.lastMessage?.hasMedia === true;
   const preview = (text || (media ? "Medya" : "")).slice(0, 180);
@@ -228,12 +235,20 @@ export async function listCustomerWhatsappChats(
       `/api/${encodeURIComponent(config.sessionName)}/chats/overview?${params.toString()}`
     );
     const raw = Array.isArray(data) ? data : data?.chats ?? [];
-    const chats = await attachCustomers(
-      raw
-        .map(toChat)
-        .filter((chat): chat is CustomerWhatsappChat => Boolean(chat))
-        .sort((left, right) => right.timestamp - left.timestamp)
-    );
+    const mapped = raw
+      .map(toChat)
+      .filter((chat): chat is CustomerWhatsappChat => Boolean(chat))
+      .sort((left, right) => right.timestamp - left.timestamp);
+    for (const chat of mapped) {
+      await registerInboxPeople({
+        channel: "whatsapp",
+        title: chat.title,
+        phone: chat.phoneDigits,
+        firstContactAt:
+          chat.timestamp > 0 ? new Date(chat.timestamp * 1000) : new Date(),
+      });
+    }
+    const chats = await attachCustomers(mapped);
 
     return {
       chats,

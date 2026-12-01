@@ -1,3 +1,4 @@
+import { registerInboxPeople } from "@/lib/customer-crm";
 import { prisma } from "@/lib/db";
 import { upsertFacebookLeadFromGraph } from "@/lib/facebook-lead-webhook";
 import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
@@ -252,6 +253,12 @@ async function saveThread(input: {
       },
     });
   }
+  await registerInboxPeople({
+    channel: input.channel,
+    title,
+    senderNames: ordered.map((message) => message.senderName),
+    firstContactAt: ordered[0]?.sentAt ?? lastMessageAt,
+  });
   } catch (error) {
     console.error("thread skip", input.externalId, cleanGraphError(error).slice(0, 160));
   }

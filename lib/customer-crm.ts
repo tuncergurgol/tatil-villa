@@ -81,6 +81,125 @@ export async function upsertCustomerByPhone(
   return { created: true, id: created.id };
 }
 
+const GENERIC_CONVERSATION_NAMES = new Set([
+  "misafir",
+  "messenger",
+  "instagram",
+  "facebook yorumu",
+  "instagram gönderisi",
+  "instagram gonderisi",
+  "isimsiz sohbet",
+  "facebook lead",
+]);
+
+function isUsableConversationName(fullName: string) {
+  const trimmed = fullName.trim();
+  if (trimmed.length < 2) return false;
+  const folded = trimmed.toLocaleLowerCase("tr-TR");
+  if (GENERIC_CONVERSATION_NAMES.has(folded)) return false;
+  if (/^\d[\d\s+()-]*$/.test(trimmed)) return false;
+  return true;
+}
+
+/**
+ * Görüşülen kişiyi müşteri listesine yazar.
+ * Telefon varsa numaradan eşler; yoksa aynı ada bakıp yeni kayıt açar.
+ */
+export async function ensureConversationCustomer(input: {
+  fullName: string;
+  phone?: string;
+  contactChannelId: string;
+  firstContactAt?: Date;
+}): Promise<CustomerCrmUpsertResult | null> {
+  const fullName = input.fullName.trim();
+  if (!isUsableConversationName(fullName)) return null;
+
+  const digits = normalizeTurkishPhoneDigits(input.phone ?? "");
+  if (digits.length >= 10) {
+    return upsertCustomerByPhone({
+      fullName,
+      phone: input.phone ?? "",
+      contactChannelId: input.contactChannelId,
+      firstContactAt: input.firstContactAt,
+    });
+  }
+
+  const existing = await prisma.customer.findFirst({
+    where: { fullName: { equals: fullName, mode: "insensitive" } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true },
+  });
+  if (existing) return { created: false, id: existing.id };
+
+  const created = await prisma.customer.create({
+    data: {
+      fullName,
+      phone: "",
+      email: "",
+      contactChannelId: input.contactChannelId,
+      firstContactAt: input.firstContactAt ?? new Date(),
+      active: true,
+    },
+  });
+  return { created: true, id: created.id };
+}
+
+const INBOX_CONTACT_CHANNELS: Record<string, string> = {
+  whatsapp: "channel_whatsapp",
+  instagram: "channel_instagram",
+  "instagram-comments": "channel_instagram",
+  messenger: "channel_messenger",
+  "facebook-comments": "channel_facebook",
+  "facebook-lead": "channel_facebook_lead",
+};
+
+async function ensureExtraInboxChannels() {
+  await prisma.customerContactChannel.upsert({
+    where: { id: "channel_messenger" },
+    create: { id: "channel_messenger", name: "Messenger", sortOrder: 7, active: true },
+    update: { active: true },
+  });
+  await prisma.customerContactChannel.upsert({
+    where: { id: "channel_facebook" },
+    create: { id: "channel_facebook", name: "Facebook", sortOrder: 8, active: true },
+    update: { active: true },
+  });
+}
+
+/** Gelen kutusu görüşmesini müşteri kaydına çevirir. */
+export async function registerInboxPeople(input: {
+  channel: string;
+  title: string;
+  senderNames?: string[];
+  phone?: string;
+  firstContactAt?: Date;
+}): Promise<number> {
+  const contactChannelId = INBOX_CONTACT_CHANNELS[input.channel] ?? "channel_diger";
+  if (contactChannelId === "channel_messenger" || contactChannelId === "channel_facebook") {
+    await ensureExtraInboxChannels();
+  }
+
+  const senders = (input.senderNames ?? []).map((name) => name.trim()).filter(Boolean);
+  const commentChannel =
+    input.channel === "facebook-comments" || input.channel === "instagram-comments";
+  const namedTitle = isUsableConversationName(input.title) ? input.title.trim() : "";
+  const names = commentChannel
+    ? [...new Set(senders)]
+    : [namedTitle || senders.find((name) => isUsableConversationName(name)) || ""];
+
+  let created = 0;
+  for (const fullName of names) {
+    const result = await ensureConversationCustomer({
+      fullName,
+      phone: input.phone,
+      contactChannelId,
+      firstContactAt: input.firstContactAt,
+    });
+    if (result?.created) created += 1;
+  }
+  return created;
+}
+
 export async function ensureCustomerTag(name: string) {
   const trimmed = name.trim();
   if (!trimmed) return null;
