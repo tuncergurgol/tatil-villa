@@ -224,3 +224,239 @@ export async function renderInstagramStoryVideo(
 export function getFfmpegBinaryPath(): string {
   return resolveFfmpegPath();
 }
+
+function probeDuration(filePath: string): Promise<number> {
+  const bin = resolveFfmpegPath();
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, ["-i", filePath, "-f", "null", "-"], {
+      windowsHide: true,
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+    });
+    child.on("error", (error) => reject(error));
+    child.on("close", () => {
+      const match = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      if (!match) {
+        reject(new Error("Ses süresi okunamadı"));
+        return;
+      }
+      const hours = Number(match[1]);
+      const minutes = Number(match[2]);
+      const seconds = Number(match[3]);
+      resolve(hours * 3600 + minutes * 60 + seconds);
+    });
+  });
+}
+
+export type RenderNarratedVideoOptions = {
+  frames: Buffer[];
+  voiceBuffers: Buffer[];
+  minDurations: number[];
+  width: number;
+  height: number;
+  fps?: number;
+  musicBuffer?: Buffer | null;
+  musicExt?: string;
+  musicVolume?: number;
+};
+
+/**
+ * Sahne süresi, anlatım bitene kadar uzar. Müzik varsa sesin altında kalır.
+ */
+export async function renderNarratedVideo(
+  options: RenderNarratedVideoOptions
+): Promise<Buffer> {
+  const count = options.frames.length;
+  if (count === 0 || options.voiceBuffers.length !== count) {
+    throw new Error("Anlatımlı video için sahne ve ses sayısı eşleşmiyor");
+  }
+
+  const fps = options.fps ?? 24;
+  const workDir = await mkdtemp(path.join(tmpdir(), "ig-narration-"));
+
+  try {
+    const durations: number[] = [];
+    const voicePaths: string[] = [];
+
+    for (let i = 0; i < count; i += 1) {
+      const rawVoice = path.join(workDir, `voice-raw-${i}.mp3`);
+      await writeFile(rawVoice, options.voiceBuffers[i]!);
+      const spoken = await probeDuration(rawVoice);
+      const visual = Math.min(
+        28,
+        Math.max(options.minDurations[i] ?? 4, spoken + 0.45)
+      );
+      durations.push(Number(visual.toFixed(3)));
+
+      const padded = path.join(workDir, `voice-${i}.wav`);
+      await runFfmpeg([
+        "-y",
+        "-i",
+        rawVoice,
+        "-af",
+        `highpass=f=80,apad=whole_dur=${visual.toFixed(3)},atrim=0:${visual.toFixed(3)}`,
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        padded,
+      ]);
+      voicePaths.push(padded);
+    }
+
+    const clipPaths: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const slidePath = path.join(workDir, `slide-${i}.jpg`);
+      const clipPath = path.join(workDir, `clip-${i}.mp4`);
+      await writeFile(slidePath, options.frames[i]!);
+      const frames = Math.max(1, Math.round(durations[i]! * fps));
+      const zoomExpr =
+        i % 2 === 0
+          ? "min(1+0.0012*on\\,1.08)"
+          : "if(eq(on\\,1)\\,1.08\\,max(1.08-0.0012*on\\,1))";
+      await runFfmpeg([
+        "-y",
+        "-loop",
+        "1",
+        "-i",
+        slidePath,
+        "-vf",
+        `scale=${options.width}:${options.height}:force_original_aspect_ratio=increase,crop=${options.width}:${options.height},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${options.width}x${options.height}:fps=${fps},format=yuv420p`,
+        "-frames:v",
+        String(frames),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "-r",
+        String(fps),
+        clipPath,
+      ]);
+      clipPaths.push(clipPath);
+    }
+
+    const videoList = path.join(workDir, "video.txt");
+    const voiceList = path.join(workDir, "voice.txt");
+    await writeFile(
+      videoList,
+      clipPaths.map((clip) => `file '${clip.replace(/\\/g, "/")}'`).join("\n"),
+      "utf8"
+    );
+    await writeFile(
+      voiceList,
+      voicePaths.map((clip) => `file '${clip.replace(/\\/g, "/")}'`).join("\n"),
+      "utf8"
+    );
+
+    const silentPath = path.join(workDir, "silent.mp4");
+    const voicePath = path.join(workDir, "voice.wav");
+    await runFfmpeg([
+      "-y",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      videoList,
+      "-c",
+      "copy",
+      "-movflags",
+      "+faststart",
+      silentPath,
+    ]);
+    await runFfmpeg([
+      "-y",
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      voiceList,
+      "-c",
+      "copy",
+      voicePath,
+    ]);
+
+    const total = durations.reduce((sum, item) => sum + item, 0);
+    const outPath = path.join(workDir, "narrated.mp4");
+    const musicBuffer = options.musicBuffer;
+    const fadeOut = Math.max(0.4, total - 1.1);
+
+    if (!musicBuffer || musicBuffer.length === 0) {
+      await runFfmpeg([
+        "-y",
+        "-i",
+        silentPath,
+        "-i",
+        voicePath,
+        "-filter_complex",
+        `[1:a]loudnorm=I=-14:TP=-1.5:LRA=8,afade=t=in:st=0:d=0.12,afade=t=out:st=${fadeOut.toFixed(2)}:d=0.45[a]`,
+        "-map",
+        "0:v:0",
+        "-map",
+        "[a]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        outPath,
+      ]);
+    } else {
+      const ext = (options.musicExt || ".mp3").toLowerCase();
+      const safeExt = [".mp3", ".m4a", ".aac", ".wav", ".ogg"].includes(ext)
+        ? ext
+        : ".mp3";
+      const musicPath = path.join(workDir, `music${safeExt}`);
+      await writeFile(musicPath, musicBuffer);
+      const musicGain = Math.min(0.16, Math.max(0.04, options.musicVolume ?? 0.08));
+      await runFfmpeg([
+        "-y",
+        "-i",
+        silentPath,
+        "-i",
+        voicePath,
+        "-stream_loop",
+        "-1",
+        "-i",
+        musicPath,
+        "-filter_complex",
+        [
+          `[1:a]asplit=2[vo][vsc]`,
+          `[2:a]volume=${musicGain.toFixed(3)},highpass=f=70,afade=t=in:st=0:d=0.6,afade=t=out:st=${fadeOut.toFixed(2)}:d=1.1[mus]`,
+          `[mus][vsc]sidechaincompress=threshold=0.02:ratio=8:attack=15:release=260[musd]`,
+          `[vo][musd]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=8[a]`,
+        ].join(";"),
+        "-map",
+        "0:v:0",
+        "-map",
+        "[a]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        "-shortest",
+        outPath,
+      ]);
+    }
+
+    return readFile(outPath);
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

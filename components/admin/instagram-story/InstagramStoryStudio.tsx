@@ -22,6 +22,7 @@ import {
   getInstagramStoryRegionAction,
   getInstagramStoryVillaAction,
 } from "@/app/actions/admin/instagram-story";
+import { buildNarrationScenes } from "@/lib/instagram-story/reel-script";
 import type { InstagramStorySiteOption } from "@/lib/instagram-story/types";
 import {
   INSTAGRAM_STORY_TAGLINES,
@@ -421,7 +422,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     });
   }
 
-  async function handleGenerateVideo() {
+  async function handleGenerateVideo(narration?: "reel" | "promo") {
     const payload = buildGeneratePayload();
     if (!payload || !source) return;
     setError(null);
@@ -441,6 +442,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("ctaLabel", ctaLabel);
       form.set("secondsPerSlide", String(secondsPerSlide));
       form.set("musicVolume", String(musicVolume));
+      if (narration) form.set("narration", narration);
       if (musicFile) form.set("music", musicFile);
 
       const response = await fetch("/api/admin/instagram-story/video", {
@@ -993,7 +995,61 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                 )}
                 Story videosu üret (MP4)
               </button>
+              {mode === "villa" ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canGenerate || videoPending || isPending}
+                    onClick={() => void handleGenerateVideo("reel")}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {videoPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Film className="h-4 w-4" />
+                    )}
+                    Host A Reels (9:16)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canGenerate || videoPending || isPending}
+                    onClick={() => void handleGenerateVideo("promo")}
+                    className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Host A tanıtım (16:9)
+                  </button>
+                </>
+              ) : null}
             </div>
+            {mode === "villa" && source?.mode === "villa" ? (
+              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+                <p className="font-medium text-gray-900">
+                  Host A anlatımı bu tesis için şöyle kurulur
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  Reels metni aşağıda. Tanıtım filmi aynı tesisin daha uzun, yatay anlatımıdır.
+                  Müzik varsa sesin altında kalır. Sahne, cümle bitene kadar uzar.
+                </p>
+                <ol className="mt-3 space-y-2">
+                  {buildNarrationScenes({
+                    format: "reel",
+                    name: source.name,
+                    location: location || source.location,
+                    guests: source.guests,
+                    bedrooms: source.bedrooms,
+                  }).map((scene) => (
+                    <li key={scene.speech}>
+                      <span className="font-semibold text-gray-900">
+                        {scene.overlay}
+                      </span>
+                      <span className="mt-0.5 block text-gray-600">
+                        {scene.speech}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
           </section>
 
           <section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">

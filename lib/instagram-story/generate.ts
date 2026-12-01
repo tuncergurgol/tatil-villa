@@ -3,7 +3,13 @@ import {
   composeInstagramStoryFrame,
 } from "@/lib/instagram-story/compose";
 import { resolveInstagramStorySite } from "@/lib/instagram-story/sites";
-import { renderInstagramStoryVideo } from "@/lib/instagram-story/video";
+import { composeNarrationFrame } from "@/lib/instagram-story/reel-frame";
+import {
+  buildNarrationScenes,
+  type NarrationFormat,
+} from "@/lib/instagram-story/reel-script";
+import { synthesizeHostLine } from "@/lib/instagram-story/host-voice";
+import { renderInstagramStoryVideo, renderNarratedVideo } from "@/lib/instagram-story/video";
 import {
   getInstagramStoryCategory,
   getInstagramStoryRegion,
@@ -34,6 +40,7 @@ export type GenerateInstagramStoryInput = {
   musicBuffer?: Buffer | null;
   musicExt?: string;
   musicVolume?: number;
+  narration?: NarrationFormat;
 };
 
 function assertOwnedImage(url: string, allowed: Set<string>) {
@@ -201,6 +208,86 @@ export async function generateInstagramStoryVideoBuffer(
     (input.mode ?? "villa") === "villa" ? "instagram-story" : "instagram-kolaj";
   return {
     villaName,
+    buffer,
+    fileName: `${slug}-${suffix}.mp4`,
+  };
+}
+
+export async function generateHostNarratedVideoBuffer(
+  input: GenerateInstagramStoryInput & { narration: NarrationFormat }
+): Promise<{ fileName: string; buffer: Buffer; villaName: string }> {
+  if ((input.mode ?? "villa") !== "villa") {
+    throw new Error("Host anlatımı yalnız tesis seçilince üretilir");
+  }
+
+  const [source, site] = await Promise.all([
+    resolveSource(input),
+    resolveInstagramStorySite(input.siteKey),
+  ]);
+  if (source.mode !== "villa") {
+    throw new Error("Host anlatımı yalnız tesis seçilince üretilir");
+  }
+
+  const imageUrls = input.imageUrls
+    .map((url) => url.trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  if (imageUrls.length === 0) {
+    throw new Error("En az bir görsel seçin");
+  }
+  const allowed = new Set(source.images);
+  for (const url of imageUrls) assertOwnedImage(url, allowed);
+
+  const location = (input.location ?? source.location).trim() || source.location;
+  const scenes = buildNarrationScenes({
+    format: input.narration,
+    name: source.name,
+    location,
+    guests: source.guests,
+    bedrooms: source.bedrooms,
+  });
+
+  const logoUrl = site.logoUrl || source.logoUrl;
+  const logoBuffer = logoUrl ? await readPublicAssetBuffer(logoUrl) : null;
+  const portrait = input.narration === "reel";
+  const width = portrait ? 1080 : 1920;
+  const height = portrait ? 1920 : 1080;
+
+  const frames: Buffer[] = [];
+  const voiceBuffers: Buffer[] = [];
+  for (let i = 0; i < scenes.length; i += 1) {
+    const scene = scenes[i]!;
+    const photoUrl = imageUrls[i % imageUrls.length]!;
+    const photoBuffer = await readPublicAssetBuffer(photoUrl);
+    if (!photoBuffer) throw new Error(`Görsel okunamadı: ${photoUrl}`);
+    frames.push(
+      await composeNarrationFrame({
+        photoBuffer,
+        logoBuffer,
+        villaName: source.name,
+        overlay: scene.overlay,
+        width,
+        height,
+      })
+    );
+    voiceBuffers.push(await synthesizeHostLine(scene.speech));
+  }
+
+  const buffer = await renderNarratedVideo({
+    frames,
+    voiceBuffers,
+    minDurations: scenes.map((scene) => scene.minSeconds),
+    width,
+    height,
+    musicBuffer: input.musicBuffer,
+    musicExt: input.musicExt,
+    musicVolume: Math.min(0.16, (input.musicVolume ?? 0.2) * 0.35),
+  });
+
+  const slug = slugifyTurkish(source.name) || "villa";
+  const suffix = input.narration === "promo" ? "host-tanitim" : "host-reels";
+  return {
+    villaName: source.name,
     buffer,
     fileName: `${slug}-${suffix}.mp4`,
   };

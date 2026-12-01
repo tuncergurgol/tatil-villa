@@ -18,10 +18,12 @@ const nextConfig: NextConfig = {
     "pdfkit",
     "fontkit",
     "ffmpeg-static",
+    "msedge-tts",
   ],
   outputFileTracingIncludes: {
     "/api/admin/instagram-story/video": [
       "./node_modules/ffmpeg-static/**/*",
+      "./node_modules/msedge-tts/**/*",
     ],
   },
   outputFileTracingExcludes: {

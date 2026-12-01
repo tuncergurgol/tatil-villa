@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import path from "node:path";
 import { auth } from "@/auth";
-import { generateInstagramStoryVideoBuffer } from "@/lib/instagram-story/generate";
+import {
+  generateHostNarratedVideoBuffer,
+  generateInstagramStoryVideoBuffer,
+} from "@/lib/instagram-story/generate";
 import { INSTAGRAM_STORY_MODES } from "@/lib/instagram-story/types";
 import { PUBLIC_SITE_KEYS } from "@/lib/public-site-keys";
 
@@ -25,6 +28,7 @@ const bodySchema = z
     ctaLabel: z.string().max(80).optional(),
     secondsPerSlide: z.coerce.number().min(2).max(8).optional(),
     musicVolume: z.coerce.number().min(0.05).max(1).optional(),
+    narration: z.enum(["reel", "promo"]).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "villa" && !value.villaId) {
@@ -95,6 +99,7 @@ export async function POST(request: NextRequest) {
     ctaLabel: form.get("ctaLabel") || undefined,
     secondsPerSlide: form.get("secondsPerSlide") || undefined,
     musicVolume: form.get("musicVolume") || undefined,
+    narration: form.get("narration") || undefined,
   });
 
   if (!parsed.success) {
@@ -130,12 +135,18 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await generateInstagramStoryVideoBuffer({
+    const shared = {
       ...parsed.data,
       musicBuffer,
       musicExt,
       musicVolume: parsed.data.musicVolume,
-    });
+    };
+    const result = parsed.data.narration
+      ? await generateHostNarratedVideoBuffer({
+          ...shared,
+          narration: parsed.data.narration,
+        })
+      : await generateInstagramStoryVideoBuffer(shared);
     return new NextResponse(new Uint8Array(result.buffer), {
       status: 200,
       headers: {
