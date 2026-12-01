@@ -207,9 +207,26 @@ export function partyCapacity(state: AssistantSearchState) {
   return (state.adults ?? 0) + (state.children ?? 0);
 }
 
+/** Tarih, kişi veya villa talebi geldiyse "nasıl yardımcı olabilirim?" tekrar sorulmaz. */
+function requestAlreadyStarted(state: AssistantSearchState) {
+  return Boolean(
+    state.checkIn ||
+      state.checkOut ||
+      state.countsCollected ||
+      (state.provisionalGuests ?? 0) > 0 ||
+      state.partyKind ||
+      state.guestsAny ||
+      state.regionAny ||
+      (state.regionSlugs?.length ?? 0) > 0 ||
+      state.amenitiesCollected ||
+      state.economicSearch ||
+      (state.amenityNames?.length ?? 0) > 0
+  );
+}
+
 export function resolveFlowStep(state: AssistantSearchState): AssistantFlowStep {
   if (!usablePersonName(state.guestName)) return "awaiting_name";
-  if (!state.helpAsked) return "awaiting_help";
+  if (!state.helpAsked && !requestAlreadyStarted(state)) return "awaiting_help";
   if (state.awaitingNights && state.checkIn && !state.checkOut) return "awaiting_nights";
   if (!state.checkIn || !state.checkOut) return "awaiting_dates";
   if (!legacyGuestFlow(state)) {
@@ -946,13 +963,72 @@ export function extractGuestCount(text: string): number | null {
   return null;
 }
 
+const COUNT_WORD =
+  "bir|iki|üç|uc|dört|dort|beş|bes|altı|alti|yedi|sekiz|dokuz|on";
+
+function countFromToken(raw: string) {
+  if (/^\d{1,2}$/.test(raw)) {
+    const count = Number(raw);
+    return count >= 0 && count <= 20 ? count : null;
+  }
+  const folded = raw.toLocaleLowerCase("tr-TR");
+  const words: Record<string, number> = {
+    bir: 1,
+    iki: 2,
+    uc: 3,
+    üç: 3,
+    dort: 4,
+    dört: 4,
+    bes: 5,
+    beş: 5,
+    alti: 6,
+    altı: 6,
+    yedi: 7,
+    sekiz: 8,
+    dokuz: 9,
+    on: 10,
+  };
+  const count = words[folded];
+  return count == null ? null : count;
+}
+
+/** "6 8 yaşında" kişi sayısı değildir. Saymadan önce düşülür. */
+function withoutChildAges(text: string) {
+  return text.replace(
+    /(?:\d{1,2}\s*(?:,|ve)?\s*)+\s*ya[sş](?:[ıi]n(?:da|daki)?|lar[ıi]nda)?/giu,
+    " "
+  );
+}
+
+export function extractChildAges(text: string) {
+  const ages: number[] = [];
+  const re =
+    /((?:\d{1,2}\s*(?:,|ve)?\s*)+)\s*ya[sş](?:[ıi]n(?:da|daki)?|lar[ıi]nda)?/giu;
+  for (const match of text.matchAll(re)) {
+    for (const num of (match[1] ?? "").match(/\d{1,2}/g) ?? []) {
+      const age = Number(num);
+      if (age >= 0 && age <= 17) ages.push(age);
+    }
+  }
+  return ages;
+}
+
 function labeledCount(text: string, label: string) {
-  const before = text.match(new RegExp(`(\\d{1,2})\\s*(?:${label})`, "iu"));
-  const after = text.match(new RegExp(`(?:${label})\\s*[:\\-]?\\s*(\\d{1,2})`, "iu"));
-  const raw = before?.[1] ?? after?.[1];
+  const before = text.match(
+    new RegExp(
+      `(^|[^a-zA-ZçğıöşüÇĞİÖŞÜ])(\\d{1,2}|${COUNT_WORD})\\s*(?:${label})`,
+      "iu"
+    )
+  );
+  const after = text.match(
+    new RegExp(
+      `(?:${label})\\s*[:\\-]?\\s*(\\d{1,2}|${COUNT_WORD})(?!\\s*(?:ya[sş]|\\d))`,
+      "iu"
+    )
+  );
+  const raw = before?.[2] ?? after?.[1];
   if (!raw) return null;
-  const count = Number(raw);
-  return count >= 0 && count <= 20 ? count : null;
+  return countFromToken(raw);
 }
 
 type PartyRole = "adults" | "children" | "babies";
@@ -1034,7 +1110,7 @@ function clearPartyPending(state: AssistantSearchState): AssistantSearchState {
 
 /** "2 yetişkin 1 çocuk 1 bebek" gibi bir dağılım. Bebek kapasiteye girmez. */
 export function extractPartyComposition(text: string): PartyComposition | null {
-  const lower = stitchPartyLines(text).toLocaleLowerCase("tr-TR");
+  const lower = stitchPartyLines(withoutChildAges(text)).toLocaleLowerCase("tr-TR");
   const adults = labeledCount(lower, "yetişkin|yetiskin|yetişikin");
   const children = labeledCount(lower, "çocuk|cocuk");
   const babies = labeledCount(lower, "bebek|bebeg");
@@ -1286,7 +1362,7 @@ function foldRegionText(value: string) {
 }
 
 function mentionsRegionName(text: string, name: string) {
-  const foldedText = foldRegionText(text);
+  const foldedText = foldRegionText(withoutChildAges(text));
   const foldedName = foldRegionText(name);
   if (foldedName.length < 3) return false;
   const escaped = foldedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1376,6 +1452,11 @@ const PLACE_STEM_STOP = new Set([
   "gece",
   "fiyat",
   "uygun",
+  "yas",
+  "yasin",
+  "yasinda",
+  "giris",
+  "cikis",
   "ozellik",
   "secenek",
   "plaj",
@@ -1448,6 +1529,7 @@ function locativeStem(folded: string) {
 }
 
 function locativePlace(token: string) {
+  if (/ya[sş]/iu.test(token)) return "";
   const folded = foldRegionText(token);
   const stem = locativeStem(folded);
   if (!stem || PLACE_STEM_STOP.has(stem) || isKnownPlaceStem(stem)) return "";
@@ -1885,7 +1967,8 @@ function regionSlugsInText(text: string) {
     extractAmenityNames(text).length > 0 ||
     /\d/.test(text) ||
     lower.includes("villa") ||
-    words.length !== 1
+    words.length !== 1 ||
+    regionCatalog.length > 0
   ) {
     return [];
   }
@@ -1913,13 +1996,14 @@ export function applyCriterionUpdate(
   }
 
   const composition = extractPartyComposition(text);
-  const counts = extractGuestCounts(text);
-  if (
+  const compositionApplied = Boolean(
     composition &&
-    (composition.adultsSpecified ||
-      composition.childrenSpecified ||
-      composition.babiesSpecified)
-  ) {
+      (composition.adultsSpecified ||
+        composition.childrenSpecified ||
+        composition.babiesSpecified)
+  );
+  const counts = extractGuestCounts(text);
+  if (compositionApplied && composition) {
     Object.assign(next, applyPartyComposition(next, composition));
   } else if (counts.length > 1) {
     next.adults = counts[0];
@@ -1929,7 +2013,7 @@ export function applyCriterionUpdate(
     next.countsCollected = true;
     next.partySizes = partySizesFor(counts);
     next.guestsAny = false;
-  } else if (counts.length === 1 && next.countsCollected) {
+  } else if (counts.length === 1 && next.countsCollected && !compositionApplied) {
     next.adults = counts[0];
     next.children = 0;
     next.provisionalGuests = counts[0];
@@ -1949,6 +2033,32 @@ export function applyCriterionUpdate(
 
   const partyKind = extractPartyKind(text);
   if (partyKind) next.partyKind = partyKind;
+
+  const childAges = extractChildAges(text);
+  if (childAges.length > 0 && next.partyKind !== "friends") {
+    next.partyKind = "family";
+  }
+  if (
+    childAges.length > 0 &&
+    (next.children == null || next.children === 0) &&
+    next.partyKind !== "friends"
+  ) {
+    const adultsKnown = next.adults != null;
+    Object.assign(
+      next,
+      applyPartyComposition(next, {
+        adults: next.adults ?? 0,
+        children: childAges.length,
+        babies: 0,
+        adultsSpecified: adultsKnown,
+        childrenSpecified: true,
+        babiesSpecified: adultsKnown,
+      })
+    );
+    next.partyKind = "family";
+  } else if ((next.children ?? 0) > 0 && next.partyKind !== "friends" && !next.partyKind) {
+    next.partyKind = "family";
+  }
 
   const regions = regionSlugsInText(text);
   if (regions.length > 0) {
@@ -1979,6 +2089,7 @@ export function applyCriterionUpdate(
     next.amenityNames = [...new Set([...(next.amenityNames ?? []), ...mentioned])];
     next.amenitiesCollected = true;
   }
+  if (mentioned.length > 0 && !rejectsAmenity) next.economicSearch = false;
 
   if (next.amenityNames?.length) {
     next.amenityNames = omitCalendarMonthAmenities(next.amenityNames);
@@ -2072,7 +2183,7 @@ function buildRetryReply(step: AssistantFlowStep, state: AssistantSearchState) {
     case "awaiting_guests":
       return "Kaç kişilik bir yer arıyorsunuz?";
     case "awaiting_party_kind":
-      return "Aile mi, arkadaş grubu mu?";
+      return "Çocuklu bir aile olarak mı bakayım, yoksa arkadaş grubu mu?";
     case "awaiting_party_detail":
       if (partyRemainder(state) > 0) return buildPartyDetailQuestion(state);
       return "Yetişkin, çocuk ve bebek sayısını yazar mısınız? Örneğin 2 yetişkin, 1 çocuk, 0 bebek.";
@@ -2490,6 +2601,17 @@ function takeConfirmReply(
   return null;
 }
 
+/** "Uygun bir villa": özellik aranmaz, ekonomik seçenekler gider. */
+export function isGenericVillaRequest(text: string) {
+  const folded = foldTr(text);
+  if (!folded.includes("villa") || !/uygun/.test(folded)) return false;
+  if (extractAmenityNames(text).length > 0) return false;
+  if (regionSlugsMentioned(text).length > 0) return false;
+  if (extractStayDates(text) || extractPartyComposition(text)) return false;
+  if (extractGuestCounts(text).length > 0 || extractChildAges(text).length > 0) return false;
+  return true;
+}
+
 /** "Bana villa lazım" gibi kriter içermeyen yeni bir talep. */
 export function isFreshVillaRequest(text: string) {
   const lower = text.trim().toLocaleLowerCase("tr-TR");
@@ -2559,8 +2681,38 @@ function applyShorthandParty(state: AssistantSearchState, text: string) {
   });
 }
 
+/** Çocuk varsa aile. Bölge söylenmediyse fark etmez. Özellik yoksa ekonomik arama. */
+function settleSearchState(state: AssistantSearchState): AssistantSearchState {
+  let next = state;
+  if (
+    requestAlreadyStarted(next) &&
+    !next.helpAsked &&
+    usablePersonName(next.guestName)
+  ) {
+    next = { ...next, helpAsked: true };
+  }
+  if (!next.partyKind && (next.children ?? 0) > 0) {
+    next = { ...next, partyKind: "family" };
+  }
+  const datesReady = Boolean(next.checkIn && next.checkOut && !next.awaitingNights);
+  const partyReady = Boolean(next.partyKind && (next.countsCollected || next.guestsAny));
+  if (!datesReady || !partyReady) return next;
+  if (!next.regionAny && !(next.regionSlugs?.length ?? 0)) {
+    next = { ...next, regionAny: true, regionSlugs: [], regionTrail: undefined };
+  }
+  if (!next.amenitiesCollected && !(next.amenityNames?.length ?? 0)) {
+    next = {
+      ...next,
+      amenitiesCollected: true,
+      amenityNames: [],
+      economicSearch: true,
+    };
+  }
+  return next;
+}
+
 function replyForResolved(state: AssistantSearchState): FlowAdvanceResult {
-  const settled = withPairAdults(state);
+  const settled = withPairAdults(settleSearchState(state));
   const nextStep = resolveFlowStep(settled);
   return finishTurn(
     nextStep === "ready"
@@ -2599,6 +2751,30 @@ export function processFlowStep(
           regionAny: state.regionAny,
           regionTrail: state.regionTrail,
         }, false);
+  }
+
+  if (isGenericVillaRequest(userText)) {
+    const harvested = harvestKnownSlots(userText, state, now);
+    const hasRegion = (harvested.regionSlugs?.length ?? 0) > 0;
+    const next: AssistantSearchState = {
+      ...harvested,
+      helpAsked: true,
+      regionAny: hasRegion ? false : true,
+      regionSlugs: hasRegion ? harvested.regionSlugs : [],
+      regionTrail: hasRegion ? harvested.regionTrail : undefined,
+      amenityNames: [],
+      amenitiesCollected: true,
+      economicSearch: true,
+      unmetAmenities: false,
+      sentVillaIds: (state.amenityNames?.length ?? 0) > 0 ? [] : state.sentVillaIds,
+    };
+    const settled = settleSearchState(next);
+    const unchanged =
+      resolveFlowStep(settleSearchState(state)) === "ready" &&
+      !searchCriteriaChanged(state, settled);
+    if (!unchanged || (settled.sentVillaIds?.length ?? 0) === 0) {
+      return replyForResolved(settled);
+    }
   }
 
   if (mentionsTodayCheckIn(userText)) {
@@ -2769,16 +2945,55 @@ export function processFlowStep(
   return finishTurn(buildRetryReply(step, answerState), answerState, false);
 }
 
+function promptStep(reply: string): AssistantFlowStep | null {
+  if (reply.includes("nasıl yardımcı olabilirim")) return "awaiting_help";
+  if (reply.startsWith("Hangi tarihlerde konaklamak")) return "awaiting_dates";
+  if (reply === "Kaç gece?") return "awaiting_nights";
+  if (reply.startsWith("Kaç kişilik")) return "awaiting_guests";
+  if (reply.startsWith("Aile mi") || reply.startsWith("Çocuklu bir aile")) {
+    return "awaiting_party_kind";
+  }
+  if (
+    reply.startsWith("Kalan ") ||
+    reply.startsWith("Toplam ") ||
+    reply.startsWith("Yetişkin, çocuk ve bebek") ||
+    reply.includes("yetişkin mi, çocuk mu") ||
+    /^Kaç (yetişkin|çocuk|bebek)/u.test(reply)
+  ) {
+    return "awaiting_party_detail";
+  }
+  if (reply.startsWith("Villada hangi")) return "awaiting_amenities";
+  if (reply.startsWith("Hangi bölgede")) return "awaiting_region";
+  if (reply.startsWith("WhatsApp numaranızı")) return "awaiting_phone";
+  if (reply.startsWith("Seçenekleri inceliyorum")) return "ready";
+  return null;
+}
+
 function finishTurn(
   reply: string,
   state: AssistantSearchState,
   readyToSearch: boolean
 ): FlowAdvanceResult {
-  const askingHelp = resolveFlowStep(state) === "awaiting_help";
+  const settled = settleSearchState(state);
+  const step = resolveFlowStep(settled);
+  const finalState = step === "awaiting_help" ? markHelpAsked(settled) : settled;
+  const currentReply =
+    step === "ready"
+      ? "Seçenekleri inceliyorum, uygun olanları size sunacağım."
+      : buildFlowReply(step, finalState);
+  const asked = promptStep(reply);
+  if (asked && asked !== step) {
+    return {
+      handled: true,
+      reply: currentReply,
+      state: finalState,
+      readyToSearch: step === "ready",
+    };
+  }
   return {
     handled: true,
     reply,
-    state: askingHelp ? markHelpAsked(state) : state,
+    state: finalState,
     readyToSearch,
   };
 }

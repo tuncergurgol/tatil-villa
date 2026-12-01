@@ -101,7 +101,9 @@ if (party.handled) {
       if (confirmed.handled) {
         assert.equal(confirmed.state.checkIn, "2027-07-03");
         assert.equal(confirmed.state.checkOut, "2027-07-09");
-        assert.match(confirmed.reply, /Aile mi, arkadaş grubu mu/);
+        assert.match(confirmed.reply, /WhatsApp numaranızı/);
+        assert.equal(confirmed.state.partyKind, "family");
+        assert.deepEqual(confirmed.state.regionSlugs, ["kayakoy"]);
       }
 
       const rejected = processFlowStep("hayır", dates.state, undefined, now);
@@ -198,7 +200,8 @@ if (weekendTurn.handled) {
       assert.equal(pair.state.adults, 2);
       assert.equal(pair.state.children, 0);
       assert.equal(pair.state.babies, 0);
-      assert.match(pair.reply, /Hangi bölgede/);
+      assert.match(pair.reply, /WhatsApp numaranızı/);
+      assert.equal(pair.state.regionAny, true);
       assert.doesNotMatch(pair.reply, /Yetişkin, çocuk ve bebek/);
     }
   }
@@ -239,7 +242,8 @@ if (todayTurn.handled) {
   if (nights.handled) {
     assert.equal(nights.state.checkOut, "2026-11-23");
     assert.equal(nights.state.awaitingNights, false);
-    assert.match(nights.reply, /Aile mi, arkadaş grubu mu/);
+    assert.match(nights.reply, /WhatsApp numaranızı/);
+    assert.equal(nights.state.partyKind, "family");
     assert.deepEqual(nights.state.amenityNames, ["Isıtmalı Havuz"]);
   }
 }

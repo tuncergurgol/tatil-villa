@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { extractPartyKind, processFlowStep } from "../lib/tatil-assistant-flow";
+import {
+  extractChildAges,
+  extractPartyKind,
+  processFlowStep,
+  setAssistantRegionCatalog,
+  unknownServicePlace,
+} from "../lib/tatil-assistant-flow";
 import type { AssistantSearchState } from "../lib/tatil-assistant-types";
 
 function partyState(total: number): AssistantSearchState {
@@ -20,7 +26,7 @@ if (splitLines.handled) {
   assert.equal(splitLines.state.children, 0);
   assert.equal(splitLines.state.babies, 0);
   assert.equal(splitLines.state.countsCollected, true);
-  assert.match(splitLines.reply, /Hangi bölgede/);
+  assert.match(splitLines.reply, /WhatsApp numaranızı/);
 }
 
 const firstFragment = processFlowStep("2", partyState(2));
@@ -38,7 +44,7 @@ if (firstFragment.handled) {
     assert.equal(secondFragment.state.children, 0);
     assert.equal(secondFragment.state.babies, 0);
     assert.equal(secondFragment.state.countsCollected, true);
-    assert.match(secondFragment.reply, /Hangi bölgede/);
+    assert.match(secondFragment.reply, /WhatsApp numaranızı/);
   }
 }
 
@@ -59,7 +65,7 @@ if (shortGroup.handled) {
     assert.equal(rest.state.children, 1);
     assert.equal(rest.state.babies, 1);
     assert.equal(rest.state.countsCollected, true);
-    assert.match(rest.reply, /Hangi bölgede/);
+    assert.match(rest.reply, /WhatsApp numaranızı/);
   }
 }
 
@@ -89,7 +95,7 @@ if (guests.handled) {
     assert.equal(pair.state.children, 0);
     assert.equal(pair.state.babies, 0);
     assert.equal(pair.state.countsCollected, true);
-    assert.match(pair.reply, /Hangi bölgede/);
+    assert.match(pair.reply, /WhatsApp numaranızı/);
     assert.doesNotMatch(pair.reply, /Yetişkin, çocuk ve bebek/);
   }
 }
@@ -101,7 +107,7 @@ if (fullSplit.handled) {
   assert.equal(fullSplit.state.children, 1);
   assert.equal(fullSplit.state.babies, 1);
   assert.equal(fullSplit.state.countsCollected, true);
-  assert.match(fullSplit.reply, /Hangi bölgede/);
+  assert.match(fullSplit.reply, /WhatsApp numaranızı/);
 }
 
 const childrenFill = processFlowStep("2 çocuk", shortGroup.handled ? shortGroup.state : partyState(4));
@@ -117,5 +123,55 @@ assert.equal(extractPartyKind("AİLE"), "family");
 assert.equal(extractPartyKind("Ailece"), "family");
 assert.equal(extractPartyKind("ARKADAŞ"), "friends");
 assert.equal(extractPartyKind("aile değil"), "friends");
+
+setAssistantRegionCatalog([
+  { id: "kas", parentId: null, level: "ILCE", name: "Kaş", slug: "kas" },
+]);
+const ageLine = "2 yetişkin iki çocuk çocuklar 6 8 yaşında";
+assert.deepEqual(extractChildAges(ageLine), [6, 8]);
+assert.equal(unknownServicePlace(ageLine, "awaiting_party_kind"), "");
+
+const familyRequest = processFlowStep(
+  "Selam aleyküm abi hayırlı akşamlar 26 Haziran giriş 3 temmuz çıkış 2 yetişkin 2 çocuk",
+  { guestName: "Haluk Kabay", guestPhone: "+905347375813", phoneCollected: true }
+);
+assert.equal(familyRequest.handled, true);
+if (familyRequest.handled) {
+  assert.equal(familyRequest.state.adults, 2);
+  assert.equal(familyRequest.state.children, 2);
+  assert.equal(familyRequest.state.partyKind, "family");
+  assert.equal(familyRequest.state.regionAny, true);
+  assert.equal(familyRequest.state.economicSearch, true);
+  assert.equal(familyRequest.readyToSearch, true);
+  assert.match(familyRequest.reply, /Seçenekleri inceliyorum/);
+  assert.doesNotMatch(familyRequest.reply, /Aile mi|arkadaş grubu|Hangi bölgede|hizmet veremiyoruz/);
+
+  const suitable = processFlowStep("Uygun bir villa", familyRequest.state);
+  assert.equal(suitable.handled, true);
+  if (suitable.handled) {
+    assert.equal(suitable.state.economicSearch, true);
+    assert.deepEqual(suitable.state.amenityNames, []);
+    assert.equal(suitable.readyToSearch, true);
+    assert.doesNotMatch(suitable.reply, /özellik|Hangi bölgede|Aile mi/);
+  }
+}
+
+const ages = processFlowStep(ageLine, {
+  guestName: "Haluk Kabay",
+  helpAsked: true,
+  checkIn: "2027-06-26",
+  checkOut: "2027-07-03",
+  guestPhone: "+905347375813",
+  phoneCollected: true,
+});
+assert.equal(ages.handled, true);
+if (ages.handled) {
+  assert.equal(ages.state.adults, 2);
+  assert.equal(ages.state.children, 2);
+  assert.equal(ages.state.partyKind, "family");
+  assert.equal(ages.state.regionAny, true);
+  assert.doesNotMatch(ages.reply, /Yaşın|hizmet veremiyoruz|Aile mi/);
+  assert.equal(ages.readyToSearch, true);
+}
 
 console.log("assistant party detail smoke ok");

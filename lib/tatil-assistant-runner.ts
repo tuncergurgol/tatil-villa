@@ -382,12 +382,16 @@ async function deliverAssistantOffers(input: {
       left.quote.total - right.quote.total ||
       left.name.localeCompare(right.name, "tr")
   );
+  const cheapestFirst =
+    Boolean(searchState.economicSearch) || (searchState.amenityNames?.length ?? 0) === 0;
   const batch: PartyResult[] = [];
-  const covered = new Set<number>();
-  for (const item of ranked) {
-    if (covered.has(item.partySize)) continue;
-    batch.push(item);
-    covered.add(item.partySize);
+  if (!cheapestFirst) {
+    const covered = new Set<number>();
+    for (const item of ranked) {
+      if (covered.has(item.partySize)) continue;
+      batch.push(item);
+      covered.add(item.partySize);
+    }
   }
   for (const item of ranked) {
     if (batch.length >= limit) break;

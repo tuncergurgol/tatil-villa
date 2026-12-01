@@ -43,6 +43,8 @@ export type AssistantSearchState = {
   };
   /** Bölge sorusuna "farketmez" denildi; tüm bölgeler aranır. */
   regionAny?: boolean;
+  /** Özellik istenmedi. En uygun fiyatlı villalar gönderilir. */
+  economicSearch?: boolean;
   amenityNames?: string[];
   amenitiesCollected?: boolean;
   /** Son arama bu özelliklerle villa bulamadı. Yeni özellik eski listeyi değiştirir. */
