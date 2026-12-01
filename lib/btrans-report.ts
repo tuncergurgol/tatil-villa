@@ -310,6 +310,10 @@ export function buildIslemXml(input: {
   ].join("\n");
 }
 
+/** GİB'in işlem yokken kabul ettiği boş bildirim başlığı. */
+const EMPTY_BTRANS_TITLE = "Tatildeyiz Turizm ve Emlak Yatırımlar Limited Şirketi";
+const EMPTY_BTRANS_WEB = "www.tatilvillacisi.com";
+
 export function buildBtransXml(input: {
   companyTaxNumber: string;
   companyTitle: string;
@@ -324,6 +328,30 @@ export function buildBtransXml(input: {
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/\/+$/g, "");
+
+  if (input.islemXmlBlocks.length === 0) {
+    return [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<vimveritransferi xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
+      '    xsi:noNamespaceSchemaLocation="gunubirlikson_uyumsuz.xsd">',
+      "    <protokol>",
+      '        <genel kuruluskodu="538">',
+      `            <vkn>${escapeXml(input.companyTaxNumber)}</vkn>`,
+      `            <unvan>${escapeXml(EMPTY_BTRANS_TITLE)}</unvan>`,
+      "        </genel>",
+      "        <ozel>",
+      `            <bilgidonem>${period}-${period}</bilgidonem>`,
+      "            <dosyano>1</dosyano>",
+      `            <bilgiTarihi>${bilgiTarihi}</bilgiTarihi>`,
+      `            <webAdresi>${EMPTY_BTRANS_WEB}</webAdresi>`,
+      "            <islemsayisi>0</islemsayisi>",
+      "        </ozel>",
+      "    </protokol>",
+      "    <islemler>",
+      "    </islemler>",
+      "</vimveritransferi>",
+    ].join("\n");
+  }
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -341,8 +369,6 @@ export function buildBtransXml(input: {
     `      <islemsayisi>${input.islemXmlBlocks.length}</islemsayisi>`,
     "    </ozel>",
     "  </protokol>",
-    // gunubirlikson.xsd islemler öğesini ve içinde en az bir islem ister.
-    // İşlem yokken ne boş islemler ne de öğenin atlanması doğrulamadan geçer.
     "  <islemler>",
     ...input.islemXmlBlocks,
     "  </islemler>",

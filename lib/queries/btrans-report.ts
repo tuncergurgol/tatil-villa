@@ -282,7 +282,7 @@ export async function generateBtransReport(input: {
     );
   }
 
-  if (islemXmlBlocks.length === 0) {
+  if (islemXmlBlocks.length === 0 && incomplete.length > 0) {
     return {
       xml: "",
       filename: buildBtransFilename(year, month),
@@ -291,10 +291,14 @@ export async function generateBtransReport(input: {
       incomplete,
       warnings,
       error:
-        incomplete.length > 0
-          ? "Dosyaya girecek tam rezervasyon kalmadı. GİB şeması en az bir islem istiyor; eksikleri tamamlamadan XML doğrulamadan geçmez."
-          : "Bu ay onaylı rezervasyon yok. GİB gunubirlikson.xsd hem islemler hem içinde en az bir islem istiyor. İşlem olmayan dosya boş da yazılsa, öğe atılsa da reddedilir. XML oluşturulmadı.",
+        "Dosyaya girecek tam rezervasyon kalmadı. Eksik kayıt varken boş bildirim üretilmedi.",
     };
+  }
+
+  if (islemXmlBlocks.length === 0) {
+    warnings.push(
+      "Onaylı rezervasyon yok. GİB'in kabul ettiği gunubirlikson_uyumsuz.xsd boş bildirimi hazırlandı."
+    );
   }
 
   const xml = buildBtransXml({
