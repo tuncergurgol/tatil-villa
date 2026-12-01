@@ -1970,6 +1970,7 @@ export function applyCriterionUpdate(
     const drop = new Set(mentioned);
     next.amenityNames = (next.amenityNames ?? []).filter((name) => !drop.has(name));
     next.amenitiesCollected = true;
+    next.unmetAmenities = false;
   } else if (mentioned.length > 0 && (replacesAmenities || state.unmetAmenities)) {
     next.amenityNames = mentioned;
     next.amenitiesCollected = true;
