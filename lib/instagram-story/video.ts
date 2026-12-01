@@ -371,7 +371,7 @@ export async function renderNarratedVideo(
         const hostX = portrait ? 36 : 48;
         const hostY = portrait ? "main_h-overlay_h-200" : "main_h-overlay_h-80";
         filter += `;[7:v]fps=${fps},scale=-2:${hostH},format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto,format=yuv420p[v]`;
-        ffmpegArgs.push("-i", talkPath);
+        ffmpegArgs.push("-c:v", "libvpx-vp9", "-i", talkPath);
         mapLabel = "[v]";
       }
       ffmpegArgs.push(

@@ -9,11 +9,11 @@ function esc(expression: string): string {
  */
 function maskExpressions(): { water: string; plant: string; on: (cond: string) => string } {
   const water = esc(
-    "gt(Y,H*0.32)*lt(Y,H*0.86)*gt(b(X,Y),r(X,Y)+28)*gt(b(X,Y),g(X,Y)+10)*gt(b(X,Y),105)*lt(r(X,Y),185)"
+    "gt(Y,H*0.34)*lt(Y,H*0.84)*gt(b(X,Y),r(X,Y)+45)*gt(b(X,Y),g(X,Y)+18)*gt(b(X,Y),140)*lt(r(X,Y),125)"
   );
   const leaf = esc("gt(g(X,Y),r(X,Y)+12)*gt(g(X,Y),b(X,Y)+8)*gt(g(X,Y),50)");
   const flower = esc(
-    "gt(r(X,Y),110)*gt(r(X,Y),b(X,Y)+28)*lt(b(X,Y),g(X,Y)+40)*gt(max(r(X,Y),g(X,Y))-b(X,Y),45)"
+    "(gt(r(X,Y),165)*gt(r(X,Y),g(X,Y)+55)*gt(r(X,Y),b(X,Y)+55))+(gt(r(X,Y),185)*gt(g(X,Y),165)*lt(b(X,Y),95)*gt(r(X,Y)+g(X,Y),b(X,Y)*2+170))"
   );
   const plant = esc(
     `gt(Y,H*0.06)*lt(Y,H*0.84)*(${leaf.replaceAll("\\,", ",")}+${flower.replaceAll("\\,", ",")})`
@@ -76,10 +76,10 @@ export function livingPhotoMaps(width: number, height: number, fps: number): str
       mapW,
       mapH,
       fps,
-      `128+7*sin(Y/${yRipple}+N/${waterSpeed.toFixed(2)})+3*sin(X/${xRipple}+N/${(waterSpeed * 1.4).toFixed(2)})`
+      `128+2*sin(Y/${yRipple}+N/${waterSpeed.toFixed(2)})+0.8*sin(X/${xRipple}+N/${(waterSpeed * 1.4).toFixed(2)})`
     ),
-    grayWave(mapW, mapH, fps, `128+4*sin(X/${yCross}+N/${(waterSpeed * 1.15).toFixed(2)})`),
-    grayWave(mapW, mapH, fps, `128+3*sin(Y/${ySway}+N/${swaySpeed.toFixed(2)})`),
-    grayWave(mapW, mapH, fps, `128+2*sin(X/${xSway}+N/${(swaySpeed * 1.2).toFixed(2)})`),
+    grayWave(mapW, mapH, fps, `128+1.2*sin(X/${yCross}+N/${(waterSpeed * 1.15).toFixed(2)})`),
+    grayWave(mapW, mapH, fps, `128+1*sin(Y/${ySway}+N/${swaySpeed.toFixed(2)})`),
+    grayWave(mapW, mapH, fps, `128+0.6*sin(X/${xSway}+N/${(swaySpeed * 1.2).toFixed(2)})`),
   ];
 }
