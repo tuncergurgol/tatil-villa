@@ -115,10 +115,25 @@ export async function ensureConversationCustomer(input: {
   if (!isUsableConversationName(fullName)) return null;
 
   const digits = normalizeTurkishPhoneDigits(input.phone ?? "");
-  if (digits.length >= 10) {
+  if (digits.length >= 10 && digits.startsWith("5")) {
+    const named = await prisma.customer.findFirst({
+      where: { fullName: { equals: fullName, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, phone: true },
+    });
+    if (named && normalizeTurkishPhoneDigits(named.phone).length < 10) {
+      const updated = await prisma.customer.update({
+        where: { id: named.id },
+        data: {
+          phone: normalizeStoredTurkishPhone(digits),
+          active: true,
+        },
+      });
+      return { created: false, id: updated.id };
+    }
     return upsertCustomerByPhone({
       fullName,
-      phone: input.phone ?? "",
+      phone: digits,
       contactChannelId: input.contactChannelId,
       firstContactAt: input.firstContactAt,
     });

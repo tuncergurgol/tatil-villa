@@ -1,5 +1,6 @@
 import { registerInboxPeople } from "@/lib/customer-crm";
 import { prisma } from "@/lib/db";
+import { resolveAssistantInboundPhone } from "@/lib/tatil-assistant-whatsapp";
 import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
 import { getCompanySettings } from "@/lib/queries/company-settings";
 import { getNotificationWahaConfig } from "@/lib/queries/tatil-assistant";
@@ -156,6 +157,29 @@ function toChat(chat: OverviewChat): CustomerWhatsappChat | null {
   };
 }
 
+const resolvedLidPhones = new Map<string, string>();
+
+async function withResolvedPhones(chats: CustomerWhatsappChat[]) {
+  const resolved: CustomerWhatsappChat[] = [];
+  for (const chat of chats) {
+    if (chat.phoneDigits.length === 10 || !chat.id.includes("@lid")) {
+      resolved.push(chat);
+      continue;
+    }
+    const cached = resolvedLidPhones.get(chat.id);
+    if (cached !== undefined) {
+      resolved.push({ ...chat, phoneDigits: cached });
+      continue;
+    }
+    const raw = await resolveAssistantInboundPhone(chat.id, "");
+    const digits = normalizeTurkishPhoneDigits(raw);
+    const phone = digits.length === 10 && digits.startsWith("5") ? digits : "";
+    resolvedLidPhones.set(chat.id, phone);
+    resolved.push({ ...chat, phoneDigits: phone || chat.phoneDigits });
+  }
+  return resolved;
+}
+
 async function attachCustomers(chats: CustomerWhatsappChat[]) {
   const digits = [
     ...new Set(chats.map((chat) => chat.phoneDigits).filter((value) => value.length === 10)),
@@ -235,10 +259,12 @@ export async function listCustomerWhatsappChats(
       `/api/${encodeURIComponent(config.sessionName)}/chats/overview?${params.toString()}`
     );
     const raw = Array.isArray(data) ? data : data?.chats ?? [];
-    const mapped = raw
-      .map(toChat)
-      .filter((chat): chat is CustomerWhatsappChat => Boolean(chat))
-      .sort((left, right) => right.timestamp - left.timestamp);
+    const mapped = await withResolvedPhones(
+      raw
+        .map(toChat)
+        .filter((chat): chat is CustomerWhatsappChat => Boolean(chat))
+        .sort((left, right) => right.timestamp - left.timestamp)
+    );
     for (const chat of mapped) {
       await registerInboxPeople({
         channel: "whatsapp",
