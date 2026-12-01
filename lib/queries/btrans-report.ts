@@ -285,6 +285,11 @@ export async function generateBtransReport(input: {
   const warnings = [
     "Tapu alanları (zemin/yevmiye no) ve cadde/sokak/kapı no kılavuza göre '0' geçildi.",
   ];
+  if (islemXmlBlocks.length === 0) {
+    warnings.push(
+      "Bu ay için dosyaya girecek onaylı rezervasyon yok. GİB şeması boş islemler öğesini reddettiği için XML'e islemler yazılmadı."
+    );
+  }
   if (incomplete.length > 0) {
     warnings.push(
       `${incomplete.length} rezervasyon, zorunlu alanları (IBAN 26 hane / ev sahibi TC-VKN / cep / il-ilçe kodu) eksik veya hatalı olduğu için DOSYAYA ALINMADI. Aşağıdaki listeden eksikleri tamamlayıp tekrar üretin.`
