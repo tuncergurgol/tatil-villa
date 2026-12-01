@@ -1,15 +1,25 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import type { NarrationFormat } from "@/lib/instagram-story/reel-script";
+import { readHostVoiceTake } from "@/lib/instagram-story/host-assets";
 
 const HOST_VOICE = "tr-TR-EmelNeural";
 
 /**
- * Genç kadın anlatıcı. Cümleler net, acele etmeden okunur.
- * Bungalov Masal metnindeki sayılar yalnızca ekranda durur; konuşmada yazıyla geçer.
+ * Önce Bizim Kız'ın kayıtlı okuması. Kayıt yoksa aynı metin, daha canlı bir tempoyla okunur.
  */
-export async function synthesizeHostLine(text: string): Promise<Buffer> {
+export async function synthesizeHostLine(
+  text: string,
+  format?: NarrationFormat,
+  sceneIndex?: number
+): Promise<Buffer> {
   const spoken = text.replace(/\s+/g, " ").trim();
   if (!spoken) {
     throw new Error("Seslendirilecek cümle boş");
+  }
+
+  if (format && sceneIndex != null) {
+    const take = await readHostVoiceTake(format, sceneIndex, spoken);
+    if (take && take.length > 800) return take;
   }
 
   const tts = new MsEdgeTTS();
@@ -19,8 +29,8 @@ export async function synthesizeHostLine(text: string): Promise<Buffer> {
       OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3
     );
     const { audioStream } = tts.toStream(spoken, {
-      rate: "+1%",
-      pitch: "+2Hz",
+      rate: "+8%",
+      pitch: "+4Hz",
     });
     const chunks: Buffer[] = [];
     await new Promise<void>((resolve, reject) => {

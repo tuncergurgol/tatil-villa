@@ -22,7 +22,8 @@ import {
   getInstagramStoryRegionAction,
   getInstagramStoryVillaAction,
 } from "@/app/actions/admin/instagram-story";
-import { buildNarrationScenes } from "@/lib/instagram-story/reel-script";
+import { PROMO_MUSIC_TRACKS } from "@/lib/instagram-story/promo-music";
+import { buildNarrationScenes, isBungalovMasal } from "@/lib/instagram-story/reel-script";
 import type { InstagramStorySiteOption } from "@/lib/instagram-story/types";
 import {
   INSTAGRAM_STORY_TAGLINES,
@@ -133,6 +134,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
   const [ctaLabel, setCtaLabel] = useState(defaultSite.ctaLabel);
   const [secondsPerSlide, setSecondsPerSlide] = useState(3);
   const [musicFile, setMusicFile] = useState<File | null>(null);
+  const [musicKey, setMusicKey] = useState("sakin-yaz-akustik");
   const [musicVolume, setMusicVolume] = useState(0.35);
   const [slides, setSlides] = useState<InstagramStorySlideResult[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -444,6 +446,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("musicVolume", String(musicVolume));
       if (narration) form.set("narration", narration);
       if (musicFile) form.set("music", musicFile);
+      else if (narration && musicKey) form.set("musicKey", musicKey);
 
       const response = await fetch("/api/admin/instagram-story/video", {
         method: "POST",
@@ -916,9 +919,43 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                 Video müziği (opsiyonel)
               </div>
               <p className="mb-3 text-xs text-gray-500">
-                Kendi lisanslı MP3 / M4A / WAV dosyanızı yükleyin. Video
-                süresine göre kırpılır / döngüye alınır.
+                Villa anlatımında örnek parça sesin altında çalar. İstersen
+                kendi MP3 / M4A / WAV dosyanı yükle; o, örneğin önüne geçer.
               </p>
+              <div className="mb-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMusicKey("");
+                    clearVideo();
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                    musicKey === "" && !musicFile
+                      ? "bg-gray-900 text-white"
+                      : "bg-white text-gray-700 ring-1 ring-gray-200"
+                  }`}
+                >
+                  Müzik yok
+                </button>
+                {PROMO_MUSIC_TRACKS.map((track) => (
+                  <button
+                    key={track.key}
+                    type="button"
+                    onClick={() => {
+                      setMusicFile(null);
+                      setMusicKey(track.key);
+                      clearVideo();
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      musicKey === track.key && !musicFile
+                        ? "bg-teal-700 text-white"
+                        : "bg-white text-gray-700 ring-1 ring-gray-200"
+                    }`}
+                  >
+                    {track.label}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-gray-700">
@@ -960,7 +997,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                       setMusicVolume(Number(event.target.value) / 100)
                     }
                     className="mt-3 w-full"
-                    disabled={!musicFile}
+                    disabled={!musicFile && !musicKey}
                   />
                 </label>
               </div>
@@ -1027,8 +1064,11 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                   Host A anlatımı bu tesis için şöyle kurulur
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  Reels metni aşağıda. Tanıtım filmi aynı tesisin daha uzun, yatay anlatımıdır.
-                  Müzik varsa sesin altında kalır. Sahne, cümle bitene kadar uzar.
+                  Bizim Kız her karede görünür.
+                  {isBungalovMasal(source.name)
+                    ? " Reels metnini kendi sesiyle okur."
+                    : " Anlatım canlı bir kadın sesiyle okunur."}{" "}
+                  Örnek müzik sesin altında kalır. Sahne, cümle bitene kadar uzar.
                 </p>
                 <ol className="mt-3 space-y-2">
                   {buildNarrationScenes({

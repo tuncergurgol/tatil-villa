@@ -8,6 +8,7 @@ import {
   buildNarrationScenes,
   type NarrationFormat,
 } from "@/lib/instagram-story/reel-script";
+import { readHostPortrait } from "@/lib/instagram-story/host-assets";
 import { synthesizeHostLine } from "@/lib/instagram-story/host-voice";
 import { renderInstagramStoryVideo, renderNarratedVideo } from "@/lib/instagram-story/video";
 import {
@@ -264,13 +265,14 @@ export async function generateHostNarratedVideoBuffer(
       await composeNarrationFrame({
         photoBuffer,
         logoBuffer,
+        hostBuffer: await readHostPortrait(i),
         villaName: source.name,
         overlay: scene.overlay,
         width,
         height,
       })
     );
-    voiceBuffers.push(await synthesizeHostLine(scene.speech));
+    voiceBuffers.push(await synthesizeHostLine(scene.speech, input.narration, i));
   }
 
   const buffer = await renderNarratedVideo({

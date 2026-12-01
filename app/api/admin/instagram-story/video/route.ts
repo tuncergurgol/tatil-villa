@@ -6,6 +6,7 @@ import {
   generateHostNarratedVideoBuffer,
   generateInstagramStoryVideoBuffer,
 } from "@/lib/instagram-story/generate";
+import { readPromoMusic } from "@/lib/instagram-story/host-assets";
 import { INSTAGRAM_STORY_MODES } from "@/lib/instagram-story/types";
 import { PUBLIC_SITE_KEYS } from "@/lib/public-site-keys";
 
@@ -28,6 +29,7 @@ const bodySchema = z
     ctaLabel: z.string().max(80).optional(),
     secondsPerSlide: z.coerce.number().min(2).max(8).optional(),
     musicVolume: z.coerce.number().min(0.05).max(1).optional(),
+    musicKey: z.string().max(40).optional(),
     narration: z.enum(["reel", "promo"]).optional(),
   })
   .superRefine((value, ctx) => {
@@ -99,6 +101,7 @@ export async function POST(request: NextRequest) {
     ctaLabel: form.get("ctaLabel") || undefined,
     secondsPerSlide: form.get("secondsPerSlide") || undefined,
     musicVolume: form.get("musicVolume") || undefined,
+    musicKey: form.get("musicKey") || undefined,
     narration: form.get("narration") || undefined,
   });
 
@@ -132,6 +135,9 @@ export async function POST(request: NextRequest) {
     }
     musicExt = path.extname(musicEntry.name || "").toLowerCase() || ".mp3";
     musicBuffer = Buffer.from(await musicEntry.arrayBuffer());
+  } else if (parsed.data.narration && parsed.data.musicKey) {
+    musicBuffer = await readPromoMusic(parsed.data.musicKey);
+    musicExt = ".mp3";
   }
 
   try {

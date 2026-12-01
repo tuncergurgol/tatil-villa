@@ -19,6 +19,7 @@ function truncate(text: string, maxChars: number): string {
 export async function composeNarrationFrame(input: {
   photoBuffer: Buffer;
   logoBuffer: Buffer | null;
+  hostBuffer?: Buffer | null;
   villaName: string;
   overlay: string;
   width: number;
@@ -90,7 +91,37 @@ export async function composeNarrationFrame(input: {
   <text x="${W / 2}" y="${cardY + cardH - (portrait ? 28 : 24)}" text-anchor="middle" font-family="StorySans" font-size="${portrait ? 28 : 24}" fill="#fde68a">${escapeXml(truncate(input.villaName, 36))}</text>
 </svg>`);
 
-  const layers: OverlayOptions[] = [{ input: svg, left: 0, top: 0 }];
+  const hostW = portrait ? 400 : 320;
+  const hostH = portrait ? 532 : 426;
+  const hostX = portrait ? 48 : W - hostW - 64;
+  const hostY = portrait ? 210 : 168;
+  let hostLayer: { input: Buffer; left: number; top: number } | null = null;
+  if (input.hostBuffer && input.hostBuffer.length > 0) {
+    const radius = 36;
+    const card = await sharp(input.hostBuffer, { failOn: "none" })
+      .rotate()
+      .resize(hostW, hostH, { fit: "cover", position: "attention" })
+      .png()
+      .toBuffer();
+    const mask = Buffer.from(
+      `<svg width="${hostW}" height="${hostH}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${hostW}" height="${hostH}" rx="${radius}" ry="${radius}" fill="#ffffff"/></svg>`
+    );
+    const rounded = await sharp(card)
+      .composite([{ input: mask, blend: "dest-in" }])
+      .png()
+      .toBuffer();
+    hostLayer = { input: rounded, left: hostX, top: hostY };
+  }
+
+  const hostPlate = hostLayer
+    ? `<rect x="${hostX - 8}" y="${hostY - 8}" rx="44" width="${hostW + 16}" height="${hostH + 16}" fill="#ffffff"/>`
+    : "";
+  const svgWithHost = Buffer.from(
+    svg.toString("utf8").replace("</svg>", `${hostPlate}</svg>`)
+  );
+
+  const layers: OverlayOptions[] = [{ input: svgWithHost, left: 0, top: 0 }];
   if (logoLayer) layers.push(logoLayer);
+  if (hostLayer) layers.push(hostLayer);
   return sharp(photo).composite(layers).jpeg({ quality: 92 }).toBuffer();
 }
