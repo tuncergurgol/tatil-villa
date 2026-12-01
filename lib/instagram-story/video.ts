@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import ffmpegStatic from "ffmpeg-static";
 import {
+  livingPhotoGraph,
+  livingPhotoMaps,
+  livingPhotoMaskGraph,
+} from "@/lib/instagram-story/living-photo";
+import {
   INSTAGRAM_STORY_HEIGHT,
   INSTAGRAM_STORY_WIDTH,
 } from "@/lib/instagram-story/types";
@@ -305,7 +310,7 @@ export async function renderNarratedVideo(
         "-i",
         rawVoice,
         "-af",
-        `apad=whole_dur=${visual.toFixed(3)},atrim=0:${visual.toFixed(3)}`,
+        `highpass=f=80,equalizer=f=2800:t=q:w=1:g=3,equalizer=f=220:t=q:w=1:g=-1.5,acompressor=threshold=-16dB:ratio=2.4:attack=5:release=90:makeup=3,apad=whole_dur=${visual.toFixed(3)},atrim=0:${visual.toFixed(3)}`,
         "-ar",
         "48000",
         "-ac",
@@ -321,67 +326,75 @@ export async function renderNarratedVideo(
       const clipPath = path.join(workDir, `clip-${i}.mp4`);
       await writeFile(slidePath, options.frames[i]!);
       const frames = Math.max(1, Math.round(durations[i]! * fps));
-      const zoomExpr =
-        i % 2 === 0
-          ? "min(1+0.0012*on\\,1.08)"
-          : "if(eq(on\\,1)\\,1.08\\,max(1.08-0.0012*on\\,1))";
       const talkPath = options.talkClipPaths?.[i] ?? null;
-      const zoom = `scale=${options.width}:${options.height}:force_original_aspect_ratio=increase,crop=${options.width}:${options.height},zoompan=z='${zoomExpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${options.width}x${options.height}:fps=${fps}`;
+      const waterMask = path.join(workDir, `water-${i}.png`);
+      const plantMask = path.join(workDir, `plant-${i}.png`);
+      await runFfmpeg([
+        "-y",
+        "-i",
+        slidePath,
+        "-filter_complex",
+        livingPhotoMaskGraph(options.width, options.height),
+        "-map",
+        "[wmask]",
+        "-frames:v",
+        "1",
+        waterMask,
+        "-map",
+        "[pmask]",
+        "-frames:v",
+        "1",
+        plantMask,
+      ]);
+      const maps = livingPhotoMaps(options.width, options.height, fps);
+      let filter = livingPhotoGraph(options.width, options.height);
+      const ffmpegArgs = [
+        "-y",
+        "-loop",
+        "1",
+        "-i",
+        slidePath,
+        "-loop",
+        "1",
+        "-i",
+        waterMask,
+        "-loop",
+        "1",
+        "-i",
+        plantMask,
+        ...maps.flatMap((map) => ["-f", "lavfi", "-i", map]),
+      ];
+      let mapLabel = "[bg]";
       if (talkPath) {
         const portrait = options.height > options.width;
         const hostH = portrait ? 1240 : 820;
         const hostX = portrait ? 36 : 48;
         const hostY = portrait ? "main_h-overlay_h-200" : "main_h-overlay_h-80";
-        await runFfmpeg([
-          "-y",
-          "-loop",
-          "1",
-          "-i",
-          slidePath,
-          "-i",
-          talkPath,
-          "-filter_complex",
-          `[0:v]${zoom}[bg];[1:v]fps=${fps},scale=-2:${hostH},format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto,format=yuv420p`,
-          "-frames:v",
-          String(frames),
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-crf",
-          "23",
-          "-pix_fmt",
-          "yuv420p",
-          "-an",
-          "-r",
-          String(fps),
-          clipPath,
-        ]);
-      } else {
-        await runFfmpeg([
-          "-y",
-          "-loop",
-          "1",
-          "-i",
-          slidePath,
-          "-vf",
-          `${zoom},format=yuv420p`,
-          "-frames:v",
-          String(frames),
-          "-c:v",
-          "libx264",
-          "-preset",
-          "ultrafast",
-          "-crf",
-          "23",
-          "-pix_fmt",
-          "yuv420p",
-          "-an",
-          "-r",
-          String(fps),
-          clipPath,
-        ]);
+        filter += `;[7:v]fps=${fps},scale=-2:${hostH},format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto,format=yuv420p[v]`;
+        ffmpegArgs.push("-i", talkPath);
+        mapLabel = "[v]";
       }
+      ffmpegArgs.push(
+        "-filter_complex",
+        filter,
+        "-map",
+        mapLabel,
+        "-frames:v",
+        String(frames),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "23",
+        "-pix_fmt",
+        "yuv420p",
+        "-an",
+        "-r",
+        String(fps),
+        clipPath
+      );
+      await runFfmpeg(ffmpegArgs);
       clipPaths.push(clipPath);
     }
 

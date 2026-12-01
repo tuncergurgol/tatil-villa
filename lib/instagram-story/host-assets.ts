@@ -51,7 +51,7 @@ export async function hostTalkClipPath(
   const expected = scenes[sceneIndex]?.speech;
   if (!expected || expected !== speech) return null;
   const id = String(sceneIndex + 1).padStart(2, "0");
-  const filePath = publicFile("promo", "host-a", "talk", `${format}-${id}.mp4`);
+  const filePath = publicFile("promo", "host-a", "talk", `${format}-${id}.webm`);
   try {
     await access(filePath);
     return filePath;
