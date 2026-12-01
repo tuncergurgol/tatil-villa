@@ -398,7 +398,12 @@ async function deliverAssistantOffers(input: {
 
   if (offerBatch.length === 0) {
     const keepCriteria = !more;
-    const nextState = keepCriteria ? searchState : refreshCriteriaState(searchState);
+    const nextState = keepCriteria
+      ? {
+          ...searchState,
+          unmetAmenities: Boolean(searchState.amenityNames?.length),
+        }
+      : refreshCriteriaState(searchState);
     const looking = await describeAssistantSearch(searchState);
     const missingPrice = keepCriteria ? await missingRegionPriceReply(searchState) : "";
     const follow = missingPrice || ASSISTANT_EMPTY_SEARCH_MESSAGE;
@@ -466,6 +471,7 @@ async function deliverAssistantOffers(input: {
 
   const nextState: AssistantSearchState = {
     ...searchState,
+    unmetAmenities: false,
     freshIntake: false,
     sentVillaIds: [
       ...sent,

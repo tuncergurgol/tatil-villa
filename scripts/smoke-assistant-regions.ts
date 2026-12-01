@@ -122,6 +122,31 @@ assert.deepEqual(amenitiesForPartyKind("friends", ["Isıtmalı Havuz"]), [
 assert.deepEqual(amenitiesForPartyKind("friends", [FRIENDS_GROUP_AMENITY]), [
   FRIENDS_GROUP_AMENITY,
 ]);
+const replacedPool = applyCriterionUpdate(
+  {
+    regionSlugs: ["kalkan"],
+    partySizes: [2, 3, 4],
+    adults: 2,
+    amenityNames: ["Çocuk Havuzu", "Çocuk Havuzlu"],
+    amenitiesCollected: true,
+    unmetAmenities: true,
+  },
+  "Havuzlu"
+);
+assert.deepEqual(replacedPool.amenityNames, ["Özel Havuzlu"]);
+assert.equal(replacedPool.unmetAmenities, false);
+assert.deepEqual(replacedPool.partySizes, [2, 3, 4]);
+assert.deepEqual(replacedPool.regionSlugs, ["kalkan"]);
+
+const keptPool = applyCriterionUpdate(
+  {
+    amenityNames: ["Çocuk Havuzu"],
+    amenitiesCollected: true,
+  },
+  "Jakuzi"
+);
+assert.deepEqual(keptPool.amenityNames, ["Çocuk Havuzu", "Jakuzi"]);
+
 setAssistantFeatureCatalog([]);
 
 console.log("assistant regions smoke ok");
