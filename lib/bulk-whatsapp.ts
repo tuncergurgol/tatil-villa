@@ -43,7 +43,7 @@ export function formatBulkWhatsappTimestamp(date: Date): string {
 export function renderBulkWhatsappMessage(input: {
   body: string;
   customerName: string;
-  salutation: "NONE" | "SAYIN";
+  salutation: "NONE" | "SAYIN" | "MERHABA";
   appendTimestamp: boolean;
   now?: Date;
 }): string {
@@ -52,6 +52,8 @@ export function renderBulkWhatsappMessage(input: {
 
   if (input.salutation === "SAYIN") {
     text = `Sayın, ${customerName}\n\n${text}`;
+  } else if (input.salutation === "MERHABA") {
+    text = `Merhaba, ${customerName}\n\n${text}`;
   }
 
   if (input.appendTimestamp) {

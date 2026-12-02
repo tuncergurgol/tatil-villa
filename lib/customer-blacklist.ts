@@ -4,7 +4,7 @@ import {
   assignCustomerTags,
   findCustomerByPhone,
 } from "@/lib/customer-crm";
-import { CRM_TAG_NAMES } from "@/lib/customer-crm-channels";
+import { BLACKLIST_TAG_NAMES, CRM_TAG_NAMES } from "@/lib/customer-crm-channels";
 import { normalizeGuestEmail } from "@/lib/booking-guest-contact";
 import {
   normalizeStoredTurkishPhone,
@@ -34,8 +34,19 @@ export async function isBlacklistedContact(input: {
 
   const found = await prisma.customer.findFirst({
     where: {
-      blacklisted: true,
-      OR: or,
+      AND: [
+        { OR: or },
+        {
+          OR: [
+            { blacklisted: true },
+            {
+              tags: {
+                some: { tag: { name: { in: [...BLACKLIST_TAG_NAMES] } } },
+              },
+            },
+          ],
+        },
+      ],
     },
     select: { id: true },
   });
@@ -56,14 +67,11 @@ async function revokeMarketingConsent(phone: string) {
 }
 
 async function removeBlacklistTag(customerId: string) {
-  const tag = await prisma.customerTag.findUnique({
-    where: { name: CRM_TAG_NAMES.KARA_LISTE },
-    select: { id: true },
-  });
-  if (!tag) return;
-
   await prisma.customerTagOnCustomer.deleteMany({
-    where: { customerId, tagId: tag.id },
+    where: {
+      customerId,
+      tag: { name: { in: [...BLACKLIST_TAG_NAMES] } },
+    },
   });
 }
 

@@ -10,3 +10,11 @@ export const CRM_TAG_NAMES = {
   KONAKLAMA: "KONAKLAMA",
   KARA_LISTE: "KARA LİSTE",
 } as const;
+
+/** Bozuk kayıttan kalan eski yazım. Yeni kayıt açılmaz; eşitlemede KARA LİSTE'ye taşınır. */
+export const LEGACY_BLACKLIST_TAG_NAMES = ["KARA L?STE"] as const;
+
+export const BLACKLIST_TAG_NAMES = [
+  CRM_TAG_NAMES.KARA_LISTE,
+  ...LEGACY_BLACKLIST_TAG_NAMES,
+] as const;

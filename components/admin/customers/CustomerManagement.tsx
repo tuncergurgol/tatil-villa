@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { LoyaltyTier } from "@prisma/client";
 import {
@@ -28,6 +28,7 @@ import {
 
 type StatusFilter = "all" | "active" | "passive";
 type LoyaltyFilter = "all" | "none" | LoyaltyTier;
+type ColumnStatusFilter = "" | "active" | "passive" | "blacklist";
 
 type ContactChannelOption = {
   id: string;
@@ -71,6 +72,24 @@ function isNonMemberCustomer(customer: CustomerListItem) {
 function customerMembershipLabel(customer: CustomerListItem) {
   if (isNonMemberCustomer(customer)) return "Üye değil";
   return LOYALTY_TIER_META[customer.loyaltyTier].label;
+}
+
+const columnInputClass =
+  "mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs font-medium normal-case tracking-normal text-gray-700 outline-none focus:border-teal-300 focus:ring-1 focus:ring-teal-100";
+
+function ColumnFilter({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <div>{label}</div>
+      {children}
+    </div>
+  );
 }
 
 function StatusBadge({ active }: { active: boolean }) {
@@ -135,6 +154,13 @@ export default function CustomerManagement({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [loyaltyFilter, setLoyaltyFilter] = useState<LoyaltyFilter>("all");
+  const [colName, setColName] = useState("");
+  const [colPhone, setColPhone] = useState("");
+  const [colEmail, setColEmail] = useState("");
+  const [colChannel, setColChannel] = useState("");
+  const [colTag, setColTag] = useState("");
+  const [colDate, setColDate] = useState("");
+  const [colStatus, setColStatus] = useState<ColumnStatusFilter>("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<AdminPageSize>(10);
   const [createOpen, setCreateOpen] = useState(false);
@@ -148,6 +174,33 @@ export default function CustomerManagement({
   const [deletingCustomerId, setDeletingCustomerId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isExporting, startExportTransition] = useTransition();
+
+  const channelOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          customers
+            .map((customer) => customer.contactChannel?.name?.trim() ?? "")
+            .filter(Boolean)
+        ),
+      ].sort((a, b) => a.localeCompare(b, "tr")),
+    [customers]
+  );
+
+  const columnFiltering = Boolean(
+    colName || colPhone || colEmail || colChannel || colTag || colDate || colStatus
+  );
+
+  function clearColumnFilters() {
+    setColName("");
+    setColPhone("");
+    setColEmail("");
+    setColChannel("");
+    setColTag("");
+    setColDate("");
+    setColStatus("");
+    setPage(1);
+  }
 
   const filteredCustomers = useMemo(() => {
     return customers.filter((customer) => {
@@ -169,9 +222,45 @@ export default function CustomerManagement({
           : !isNonMemberCustomer(customer) &&
             customer.loyaltyTier === loyaltyFilter);
 
-      return matchesQuery && matchesStatus && matchesLoyalty;
+      const onBlacklist =
+        customer.blacklisted ||
+        customer.tags.some((entry) => entry.tag.name === "KARA LİSTE");
+      const phoneText = `${customer.phone} ${formatStoredTurkishPhoneDisplay(customer.phone)}`;
+      const tagText = customer.tags.map((entry) => entry.tag.name).join(" ");
+      const dateText = `${formatAdminDateTime(customer.firstContactAt ?? customer.createdAt)} ${formatAdminDate(customer.updatedAt)}`;
+      const matchesColumnStatus =
+        colStatus === "" ||
+        (colStatus === "active" && customer.active) ||
+        (colStatus === "passive" && !customer.active) ||
+        (colStatus === "blacklist" && onBlacklist);
+
+      return (
+        matchesQuery &&
+        matchesStatus &&
+        matchesLoyalty &&
+        includesSearchText(customer.fullName, colName) &&
+        (includesSearchText(phoneText, colPhone) ||
+          includesPhoneSearch(customer.phone, colPhone)) &&
+        includesSearchText(customer.email ?? "", colEmail) &&
+        (!colChannel || customer.contactChannel?.name === colChannel) &&
+        includesSearchText(tagText, colTag) &&
+        includesSearchText(dateText, colDate) &&
+        matchesColumnStatus
+      );
     });
-  }, [customers, search, statusFilter, loyaltyFilter]);
+  }, [
+    colChannel,
+    colDate,
+    colEmail,
+    colName,
+    colPhone,
+    colStatus,
+    colTag,
+    customers,
+    loyaltyFilter,
+    search,
+    statusFilter,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -325,17 +414,123 @@ export default function CustomerManagement({
           ) : null}
         </div>
 
-        <div className="hidden shrink-0 grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_88px_72px] gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-3 text-sm font-medium text-gray-500 xl:grid">
-          <div>#</div>
-          <div>Ad Soyad</div>
-          <div>Telefon</div>
-          <div>E-posta</div>
-          <div>Üyelik Sınıfı</div>
-          <div>İlk Kayıt Kanalı</div>
-          <div>Etiketler</div>
-          <div>İlk Kayıt / Güncelleme</div>
-          <div>Durum</div>
-          <div className="text-right">İşlem</div>
+        <div className="hidden shrink-0 grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_72px] items-start gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-3 text-sm font-medium text-gray-500 xl:grid">
+          <div className="pt-1">#</div>
+          <ColumnFilter label="Ad Soyad">
+            <input
+              value={colName}
+              onChange={(event) => {
+                setColName(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Ad"
+              className={columnInputClass}
+            />
+          </ColumnFilter>
+          <ColumnFilter label="Telefon">
+            <input
+              value={colPhone}
+              onChange={(event) => {
+                setColPhone(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Numara"
+              className={columnInputClass}
+            />
+          </ColumnFilter>
+          <ColumnFilter label="E-posta">
+            <input
+              value={colEmail}
+              onChange={(event) => {
+                setColEmail(event.target.value);
+                setPage(1);
+              }}
+              placeholder="E-posta"
+              className={columnInputClass}
+            />
+          </ColumnFilter>
+          <ColumnFilter label="Üyelik Sınıfı">
+            <select
+              value={loyaltyFilter}
+              onChange={(event) => {
+                setLoyaltyFilter(event.target.value as LoyaltyFilter);
+                setPage(1);
+              }}
+              className={columnInputClass}
+            >
+              {LOYALTY_FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.value === "all" ? "Tümü" : option.label}
+                </option>
+              ))}
+            </select>
+          </ColumnFilter>
+          <ColumnFilter label="İlk Kayıt Kanalı">
+            <select
+              value={colChannel}
+              onChange={(event) => {
+                setColChannel(event.target.value);
+                setPage(1);
+              }}
+              className={columnInputClass}
+            >
+              <option value="">Tümü</option>
+              {channelOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </ColumnFilter>
+          <ColumnFilter label="Etiketler">
+            <input
+              value={colTag}
+              onChange={(event) => {
+                setColTag(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Etiket"
+              className={columnInputClass}
+            />
+          </ColumnFilter>
+          <ColumnFilter label="İlk Kayıt / Güncelleme">
+            <input
+              value={colDate}
+              onChange={(event) => {
+                setColDate(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Tarih"
+              className={columnInputClass}
+            />
+          </ColumnFilter>
+          <ColumnFilter label="Durum">
+            <select
+              value={colStatus}
+              onChange={(event) => {
+                setColStatus(event.target.value as ColumnStatusFilter);
+                setPage(1);
+              }}
+              className={columnInputClass}
+            >
+              <option value="">Tümü</option>
+              <option value="active">Aktif</option>
+              <option value="passive">Pasif</option>
+              <option value="blacklist">Kara liste</option>
+            </select>
+          </ColumnFilter>
+          <div className="pt-1 text-right">
+            <div>İşlem</div>
+            {columnFiltering ? (
+              <button
+                type="button"
+                onClick={clearColumnFilters}
+                className="mt-1 text-xs font-semibold normal-case tracking-normal text-teal-700 hover:text-teal-900"
+              >
+                Temizle
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -343,7 +538,7 @@ export default function CustomerManagement({
             visibleCustomers.map((customer, index) => (
               <div
                 key={customer.id}
-                className="grid gap-3 border-b border-gray-100 px-5 py-4 last:border-0 xl:grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_88px_72px] xl:items-center xl:gap-3"
+                className="grid gap-3 border-b border-gray-100 px-5 py-4 last:border-0 xl:grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_72px] xl:items-center xl:gap-3"
               >
                 <div className="text-sm font-semibold text-gray-500">
                   {(currentPage - 1) * pageSize + index + 1}
@@ -457,7 +652,8 @@ export default function CustomerManagement({
                   </span>
                   <div className="flex flex-wrap items-center gap-1">
                     <StatusBadge active={customer.active} />
-                    {customer.blacklisted ? (
+                    {customer.blacklisted ||
+                    customer.tags.some((entry) => entry.tag.name === "KARA LİSTE") ? (
                       <span className="inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
                         Kara liste
                       </span>

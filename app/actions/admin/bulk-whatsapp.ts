@@ -85,7 +85,7 @@ const campaignSchema = z.object({
   title: z.string().trim().default(""),
   messageBody: z.string().trim().min(1, "Mesaj şablonu seçin veya yazın"),
   templateId: z.string().optional().default(""),
-  salutation: z.enum(["NONE", "SAYIN"]).default("NONE"),
+  salutation: z.enum(["NONE", "SAYIN", "MERHABA"]).default("NONE"),
   appendTimestamp: z.coerce.boolean().default(false),
   intervalSeconds: z.coerce.number().int().min(1).max(3600).default(5),
   tagFilterIds: z.array(z.string()).default([]),

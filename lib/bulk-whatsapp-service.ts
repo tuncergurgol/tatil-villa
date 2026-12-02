@@ -12,6 +12,7 @@ import {
 import { sendCustomerNotificationWhatsApp } from "@/lib/whatsapp-delivery";
 import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
 import { isBlacklistedContact } from "@/lib/customer-blacklist";
+import { BLACKLIST_TAG_NAMES } from "@/lib/customer-crm-channels";
 
 type CampaignConfig = {
   title: string;
@@ -50,17 +51,30 @@ export async function getBulkWhatsappRecipients(
             },
           }
         : {}),
-      ...(excludeIds.length > 0
-        ? {
-            NOT: {
-              tags: {
-                some: {
-                  tagId: { in: excludeIds },
-                },
+      AND: [
+        {
+          NOT: {
+            tags: {
+              some: {
+                tag: { name: { in: [...BLACKLIST_TAG_NAMES] } },
               },
             },
-          }
-        : {}),
+          },
+        },
+        ...(excludeIds.length > 0
+          ? [
+              {
+                NOT: {
+                  tags: {
+                    some: {
+                      tagId: { in: excludeIds },
+                    },
+                  },
+                },
+              },
+            ]
+          : []),
+      ],
     },
     select: {
       id: true,

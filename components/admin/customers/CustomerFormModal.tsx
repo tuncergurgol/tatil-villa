@@ -124,7 +124,8 @@ export default function CustomerFormModal({
             <div>
               <p className="text-sm font-semibold text-rose-900">Kara liste</p>
               <p className="text-xs text-rose-700">
-                Bize ulaşamaz. Reklam, toplu mesaj ve pazarlama e-postası gitmez.
+                KARA LİSTE etiketi ile aynı kayıttır. İşaretlenince etiket yazılır,
+                kalkınca etiket silinir. Toplu mesaj gitmez.
               </p>
             </div>
             <input

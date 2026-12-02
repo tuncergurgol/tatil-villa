@@ -41,7 +41,7 @@ interface BulkWhatsappManagementProps {
   data: BulkWhatsappPageData;
 }
 
-type SalutationMode = "NONE" | "SAYIN";
+type SalutationMode = "NONE" | "SAYIN" | "MERHABA";
 type ReportStatusFilter = ReportItem["status"] | "ALL";
 
 function formatDateTime(value: Date | string | null | undefined) {
@@ -548,6 +548,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                 >
                   <option value="NONE">Yok</option>
                   <option value="SAYIN">Sayın,</option>
+                  <option value="MERHABA">Merhaba,</option>
                 </select>
               </label>
               <label className="flex items-center gap-2 pt-7 text-sm text-gray-700">
@@ -736,7 +737,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         <h2 className="font-semibold text-gray-900">Gönderim Listesi</h2>
         <p className="mt-1 text-sm text-gray-500">
           Hazırlanan mesaj bu listedeki sırayla gider. Dahil boşsa tüm telefonlu müşteriler alınır;
-          hariç tutulan etiketler listeden düşer.
+          hariç tutulan etiketler listeden düşer. KARA LİSTE etiketi olanlar listeye girmez.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className="block text-sm">
