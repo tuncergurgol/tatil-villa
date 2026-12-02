@@ -1151,7 +1151,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                       />
                     </StudioField>
                     <StudioField label="Fotoğraf">
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-end gap-2">
                         {selectedImages.map((url) => {
                           const active = scenePhotoAt(index) === url;
                           return (
@@ -1169,8 +1169,10 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                                   return next;
                                 });
                               }}
-                              className={`relative h-12 w-12 overflow-hidden rounded-md border-2 ${
-                                active ? "border-teal-600" : "border-gray-200"
+                              className={`relative overflow-hidden rounded-md border-2 transition ${
+                                active
+                                  ? "h-16 w-16 border-teal-600 ring-4 ring-teal-200"
+                                  : "h-12 w-12 border-gray-200 opacity-45 hover:opacity-100"
                               }`}
                             >
                               <Image
@@ -1180,6 +1182,11 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                                 className="object-cover"
                                 unoptimized
                               />
+                              {active ? (
+                                <span className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">
+                                  ✓
+                                </span>
+                              ) : null}
                             </button>
                           );
                         })}
