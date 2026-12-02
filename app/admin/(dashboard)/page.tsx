@@ -1,3 +1,4 @@
+import Link from "next/link";
 import AdminDashboardPanels from "@/components/admin/AdminDashboardPanels";
 import DashboardNewBookingCard from "@/components/admin/DashboardNewBookingCard";
 import DashboardStatCard from "@/components/admin/DashboardStatCard";
@@ -11,7 +12,7 @@ import {
 } from "@/lib/queries/dashboard-stats";
 import { getVillaCount } from "@/lib/queries/villas";
 import { countCustomerWhatsappUnread } from "@/lib/customer-whatsapp-inbox";
-import { Calendar, Home, MessageCircle } from "lucide-react";
+import { Bell, Calendar, Home, MessageCircle, Search } from "lucide-react";
 
 export default async function AdminDashboardPage() {
   const [
@@ -36,7 +37,25 @@ export default async function AdminDashboardPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900">Bont</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900">Bont</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/konaklama/uygunluk"
+            className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-semibold tracking-wide text-white transition hover:bg-teal-700"
+          >
+            <Search className="h-4 w-4" />
+            UYGUNLUK ARA
+          </Link>
+          <Link
+            href="/admin/musteri-yonetimi/hatirlatma"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2 text-xs font-semibold tracking-wide text-gray-800 shadow-sm transition hover:bg-gray-50"
+          >
+            <Bell className="h-4 w-4" />
+            HATIRLATICI
+          </Link>
+        </div>
+      </div>
       <p className="mt-1 text-gray-500">Genel bakış</p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
