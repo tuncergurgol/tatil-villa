@@ -232,6 +232,7 @@ export async function generateHostNarratedVideoBuffer(
   input: GenerateInstagramStoryInput & {
     narration: NarrationFormat;
     sceneImageUrls?: string[];
+    sceneLines?: Array<{ overlay: string; speech: string }>;
   }
 ): Promise<{ fileName: string; buffer: Buffer; villaName: string }> {
   if ((input.mode ?? "villa") !== "villa") {
@@ -261,12 +262,23 @@ export async function generateHostNarratedVideoBuffer(
     input.canvas ?? (input.narration === "promo" ? "1920x1080" : "1080x1920");
   const { width, height } = storyCanvasPixels(canvas);
   const format: NarrationFormat = canvas === "1920x1080" ? "promo" : "reel";
-  const scenes = buildNarrationScenes({
+  const builtScenes = buildNarrationScenes({
     format,
     name: source.name,
     location,
     guests: source.guests,
     bedrooms: source.bedrooms,
+  });
+  const scenes = builtScenes.map((scene, index) => {
+    const line = input.sceneLines?.[index];
+    if (!line) return scene;
+    const overlay = line.overlay.trim();
+    const speech = line.speech.trim();
+    return {
+      ...scene,
+      overlay: overlay || scene.overlay,
+      speech: speech || scene.speech,
+    };
   });
 
   const logoUrl = site.logoUrl || source.logoUrl;

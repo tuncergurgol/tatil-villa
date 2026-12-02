@@ -39,6 +39,15 @@ const bodySchema = z
     narration: z.enum(["reel", "promo"]).optional(),
     canvas: z.enum(["1080x1920", "1920x1080", "1920x1920"]).optional(),
     sceneImageUrls: z.array(z.string()).max(12).optional(),
+    sceneLines: z
+      .array(
+        z.object({
+          overlay: z.string().max(120),
+          speech: z.string().max(800),
+        })
+      )
+      .max(8)
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "villa" && !value.villaId) {
@@ -70,6 +79,24 @@ const bodySchema = z
       });
     }
   });
+
+function parseSceneLines(
+  raw: FormDataEntryValue | null
+): Array<{ overlay: string; speech: string }> | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return undefined;
+    return parsed.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const overlay = "overlay" in item ? String(item.overlay ?? "") : "";
+      const speech = "speech" in item ? String(item.speech ?? "") : "";
+      return [{ overlay, speech }];
+    });
+  } catch {
+    return undefined;
+  }
+}
 
 function parseImageUrls(raw: FormDataEntryValue | null): string[] {
   if (typeof raw !== "string" || !raw.trim()) return [];
@@ -113,6 +140,7 @@ export async function POST(request: NextRequest) {
     narration: form.get("narration") || undefined,
     canvas: form.get("canvas") || undefined,
     sceneImageUrls: parseImageUrls(form.get("sceneImageUrls")),
+    sceneLines: parseSceneLines(form.get("sceneLines")),
   });
 
   if (!parsed.success) {
@@ -168,6 +196,7 @@ export async function POST(request: NextRequest) {
               ...shared,
               narration,
               sceneImageUrls: parsed.data.sceneImageUrls,
+              sceneLines: parsed.data.sceneLines,
             })
           : await generateInstagramStoryVideoBuffer(shared);
         finishStoryVideoJob(jobId, result.buffer, result.fileName);

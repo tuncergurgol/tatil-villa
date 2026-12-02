@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import {
   Clapperboard,
   Download,
@@ -10,7 +10,6 @@ import {
   LayoutGrid,
   Loader2,
   MapPin,
-  Music2,
   Search,
   Sparkles,
   Home,
@@ -24,7 +23,7 @@ import {
 } from "@/app/actions/admin/instagram-story";
 import StoryRepairAnimation from "@/components/admin/instagram-story/StoryRepairAnimation";
 import { PROMO_MUSIC_TRACKS } from "@/lib/instagram-story/promo-music";
-import { buildNarrationScenes, isBungalovMasal } from "@/lib/instagram-story/reel-script";
+import { buildNarrationScenes } from "@/lib/instagram-story/reel-script";
 import type { InstagramStorySiteOption } from "@/lib/instagram-story/types";
 import {
   INSTAGRAM_STORY_TAGLINES,
@@ -50,11 +49,33 @@ const OUTPUT_OPTIONS: Array<{ id: OutputKind; label: string }> = [
   { id: "video", label: "Video" },
 ];
 
-const CANVAS_OPTIONS: Array<{ id: CanvasSize; label: string }> = [
-  { id: "1080x1920", label: "1080×1920" },
-  { id: "1920x1080", label: "1920×1080" },
-  { id: "1920x1920", label: "1920×1920" },
+const CANVAS_OPTIONS: Array<{ id: CanvasSize; label: string; shape: string }> = [
+  { id: "1080x1920", label: "1080×1920", shape: "h-14 w-8" },
+  { id: "1920x1080", label: "1920×1080", shape: "h-8 w-14" },
+  { id: "1920x1920", label: "1920×1920", shape: "h-11 w-11" },
 ];
+
+type SpeechDraft = {
+  overlay: string;
+  speech: string;
+  minSeconds: number;
+  photoHint?: string;
+};
+
+function StudioField({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+      <span className="text-sm font-medium text-gray-800">{label}</span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 const MODE_OPTIONS: Array<{
   id: InstagramStoryMode;
@@ -146,15 +167,14 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
   const [tagline, setTagline] = useState<string>(INSTAGRAM_STORY_TAGLINES[0]);
   const [meta, setMeta] = useState("");
   const [location, setLocation] = useState("");
-  const [ctaLabel, setCtaLabel] = useState(defaultSite.ctaLabel);
   const [secondsPerSlide, setSecondsPerSlide] = useState(3);
-  const [musicFile, setMusicFile] = useState<File | null>(null);
   const [musicKey, setMusicKey] = useState("sakin-yaz-akustik");
   const [musicVolume, setMusicVolume] = useState(0.35);
   const [outputKind, setOutputKind] = useState<OutputKind>("video");
   const [canvasSize, setCanvasSize] = useState<CanvasSize>("1080x1920");
   const [characterId, setCharacterId] = useState<"host-a" | "none">("host-a");
   const [speechReady, setSpeechReady] = useState(false);
+  const [speechDrafts, setSpeechDrafts] = useState<SpeechDraft[]>([]);
   const [scenePhotoUrls, setScenePhotoUrls] = useState<string[]>([]);
   const [slides, setSlides] = useState<InstagramStorySlideResult[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -274,6 +294,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     setSlides([]);
     clearVideo();
     setSpeechReady(false);
+    setSpeechDrafts([]);
     setScenePhotoUrls([]);
     setError(null);
   }
@@ -327,7 +348,6 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
   function applySite(nextKey: string) {
     const next = sites.find((site) => site.key === nextKey) ?? defaultSite;
     setSiteKey(next.key);
-    setCtaLabel(next.ctaLabel);
     setSlides([]);
     clearVideo();
   }
@@ -339,8 +359,8 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     setTagline(next.defaultTagline);
     setMeta(next.defaultMeta);
     setLocation(next.location);
-    setCtaLabel(selectedSite.ctaLabel);
     setSpeechReady(false);
+    setSpeechDrafts([]);
     setScenePhotoUrls([]);
   }
 
@@ -428,7 +448,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       tagline,
       meta,
       location,
-      ctaLabel,
+      ctaLabel: selectedSite.ctaLabel,
       canvas: canvasSize,
     };
   }
@@ -453,17 +473,6 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     return canvas === "1920x1080" ? "promo" : "reel";
   }
 
-  function narrationScenes() {
-    if (!source || source.mode !== "villa") return [];
-    return buildNarrationScenes({
-      format: narrationForCanvas(canvasSize),
-      name: source.name,
-      location: location || source.location,
-      guests: source.guests,
-      bedrooms: source.bedrooms,
-    });
-  }
-
   function scenePhotoAt(index: number): string {
     const current = scenePhotoUrls[index];
     if (current && selectedImages.includes(current)) return current;
@@ -471,9 +480,23 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     return selectedImages[index % selectedImages.length] ?? "";
   }
 
-  function handlePrepareSpeech() {
+  function handlePrepareSpeech(canvas: CanvasSize = canvasSize) {
     if (!source || source.mode !== "villa" || characterId !== "host-a") return;
-    const scenes = narrationScenes();
+    const scenes = buildNarrationScenes({
+      format: canvas === "1920x1080" ? "promo" : "reel",
+      name: source.name,
+      location: location || source.location,
+      guests: source.guests,
+      bedrooms: source.bedrooms,
+    });
+    setSpeechDrafts(
+      scenes.map((scene) => ({
+        overlay: scene.overlay,
+        speech: scene.speech,
+        minSeconds: scene.minSeconds,
+        photoHint: scene.photoHint,
+      }))
+    );
     setScenePhotoUrls(
       scenes.map((_, index) =>
         selectedImages.length === 0
@@ -513,21 +536,29 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("tagline", tagline);
       form.set("meta", meta);
       form.set("location", location);
-      form.set("ctaLabel", ctaLabel);
+      form.set("ctaLabel", selectedSite.ctaLabel);
       form.set("secondsPerSlide", String(secondsPerSlide));
       form.set("musicVolume", String(musicVolume));
       form.set("canvas", canvasSize);
       if (narration) {
         form.set("narration", narration);
-        if (speechReady) {
+        if (speechReady && speechDrafts.length > 0) {
           form.set(
             "sceneImageUrls",
-            JSON.stringify(narrationScenes().map((_, index) => scenePhotoAt(index)))
+            JSON.stringify(speechDrafts.map((_, index) => scenePhotoAt(index)))
+          );
+          form.set(
+            "sceneLines",
+            JSON.stringify(
+              speechDrafts.map((scene) => ({
+                overlay: scene.overlay,
+                speech: scene.speech,
+              }))
+            )
           );
         }
       }
-      if (musicFile) form.set("music", musicFile);
-      else if (narration && musicKey) form.set("musicKey", musicKey);
+      if (narration && musicKey) form.set("musicKey", musicKey);
 
       const response = await fetch("/api/admin/instagram-story/video", {
         method: "POST",
@@ -912,11 +943,8 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
               </button>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Slayt / Video
-                </span>
+            <div className="space-y-3">
+              <StudioField label="Slayt / Video">
                 <div className="flex gap-2">
                   {OUTPUT_OPTIONS.map((option) => (
                     <button
@@ -933,51 +961,58 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     </button>
                   ))}
                 </div>
-              </div>
-              <div className="text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Görüntü ölçüsü
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {CANVAS_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setCanvasSize(option.id)}
-                      className={`rounded-xl px-3 py-2.5 text-sm font-semibold ${
-                        canvasSize === option.id
-                          ? "bg-gray-900 text-white"
-                          : "bg-white text-gray-700 ring-1 ring-gray-200"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
+              </StudioField>
+              <StudioField label="Görüntü ölçüsü">
+                <div className="flex flex-wrap items-end gap-3">
+                  {CANVAS_OPTIONS.map((option) => {
+                    const selected = canvasSize === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        onClick={() => {
+                          setCanvasSize(option.id);
+                          if (speechReady) handlePrepareSpeech(option.id);
+                        }}
+                        className="flex flex-col items-center gap-1.5"
+                      >
+                        <span
+                          className={`rounded-md border-2 bg-white ${option.shape} ${
+                            selected
+                              ? "border-gray-900"
+                              : "border-gray-300"
+                          }`}
+                        />
+                        <span
+                          className={`text-xs font-semibold ${
+                            selected ? "text-gray-900" : "text-gray-500"
+                          }`}
+                        >
+                          {option.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </div>
-              <label className="block text-sm sm:col-span-2">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Karakter seçimi
-                </span>
+              </StudioField>
+              <StudioField label="Karakter">
                 <select
                   value={characterId}
                   onChange={(event) => {
                     setCharacterId(event.target.value as "host-a" | "none");
                     setSpeechReady(false);
+                    setSpeechDrafts([]);
                   }}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
                 >
-                  <option value="host-a">Bizim Kız (Host A)</option>
+                  <option value="host-a">Melisa</option>
                   <option value="none">Karakter yok</option>
                 </select>
-              </label>
+              </StudioField>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Üst etiket
-                </span>
+            <div className="space-y-3">
+              <StudioField label="Üst etiket">
                 <select
                   value={tagline}
                   onChange={(event) => setTagline(event.target.value)}
@@ -989,41 +1024,22 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Konum / alt metin
-                </span>
+              </StudioField>
+              <StudioField label="Konum">
                 <input
                   value={location}
                   onChange={(event) => setLocation(event.target.value)}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
                 />
-              </label>
-              <label className="block text-sm sm:col-span-2">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Özellik satırı
-                </span>
+              </StudioField>
+              <StudioField label="Özellik">
                 <input
                   value={meta}
                   onChange={(event) => setMeta(event.target.value)}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
                 />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  CTA / domain
-                </span>
-                <input
-                  value={ctaLabel}
-                  onChange={(event) => setCtaLabel(event.target.value)}
-                  className="w-full rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block font-medium text-gray-700">
-                  Slayt süresi (sn)
-                </span>
+              </StudioField>
+              <StudioField label="Slayt süresi">
                 <select
                   value={secondsPerSlide}
                   onChange={(event) =>
@@ -1037,84 +1053,24 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     </option>
                   ))}
                 </select>
-              </label>
-            </div>
-
-            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-gray-800">
-                <Music2 className="h-4 w-4 text-teal-600" />
-                Müzik seçimi
-              </div>
-              <p className="mb-3 text-xs text-gray-500">
-                Villa anlatımında örnek parça sesin altında çalar. İstersen
-                kendi MP3 / M4A / WAV dosyanı yükle; o, örneğin önüne geçer.
-              </p>
-              <div className="mb-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMusicKey("");
-                    clearVideo();
-                  }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                    musicKey === "" && !musicFile
-                      ? "bg-gray-900 text-white"
-                      : "bg-white text-gray-700 ring-1 ring-gray-200"
-                  }`}
-                >
-                  Müzik yok
-                </button>
-                {PROMO_MUSIC_TRACKS.map((track) => (
-                  <button
-                    key={track.key}
-                    type="button"
-                    onClick={() => {
-                      setMusicFile(null);
-                      setMusicKey(track.key);
-                      clearVideo();
-                    }}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      musicKey === track.key && !musicFile
-                        ? "bg-teal-700 text-white"
-                        : "bg-white text-gray-700 ring-1 ring-gray-200"
-                    }`}
-                  >
-                    {track.label}
-                  </button>
-                ))}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-gray-700">
-                    Müzik dosyası
-                  </span>
-                  <input
-                    type="file"
-                    accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/x-wav,audio/ogg,.mp3,.m4a,.aac,.wav,.ogg"
+              </StudioField>
+              <StudioField label="Müzik">
+                <div className="flex items-center gap-3">
+                  <select
+                    value={musicKey}
                     onChange={(event) => {
-                      const file = event.target.files?.[0] ?? null;
-                      setMusicFile(file);
+                      setMusicKey(event.target.value);
                       clearVideo();
                     }}
-                    className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-700"
-                  />
-                  {musicFile ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMusicFile(null);
-                        clearVideo();
-                      }}
-                      className="mt-2 text-xs font-medium text-red-600 hover:underline"
-                    >
-                      Müziği kaldır ({musicFile.name})
-                    </button>
-                  ) : null}
-                </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-gray-700">
-                    Ses seviyesi ({Math.round(musicVolume * 100)}%)
-                  </span>
+                    className="min-w-0 flex-1 rounded-xl border border-gray-200 px-3 py-2.5 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
+                  >
+                    <option value="">Yok</option>
+                    {PROMO_MUSIC_TRACKS.map((track) => (
+                      <option key={track.key} value={track.key}>
+                        {track.label}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="range"
                     min={5}
@@ -1123,11 +1079,12 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     onChange={(event) =>
                       setMusicVolume(Number(event.target.value) / 100)
                     }
-                    className="mt-3 w-full"
-                    disabled={!musicFile && !musicKey}
+                    disabled={!musicKey}
+                    aria-label="Müzik sesi"
+                    className="w-28"
                   />
-                </label>
-              </div>
+                </div>
+              </StudioField>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -1138,7 +1095,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                   characterId !== "host-a" ||
                   source?.mode !== "villa"
                 }
-                onClick={handlePrepareSpeech}
+                onClick={() => handlePrepareSpeech()}
                 className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Sparkles className="h-4 w-4" />
@@ -1161,60 +1118,75 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
               </button>
             </div>
             {speechReady && mode === "villa" && source?.mode === "villa" && characterId === "host-a" ? (
-              <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
-                <p className="font-medium text-gray-900">
-                  Bizim Kız anlatımı
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  {canvasSize} ölçüsünde, seçili müzik sesin altında kalır.
-                  {isBungalovMasal(source.name)
-                    ? " Reels ölçüsünde arka plansız, kendi sesiyle konuşur; dudak hareketi sese uyar."
-                    : " Anlatım canlı bir kadın sesiyle okunur."}
-                </p>
-                <ol className="mt-3 space-y-3">
-                  {narrationScenes().map((scene, index) => (
-                    <li key={scene.speech} className="rounded-lg bg-white p-3">
-                      <span className="font-semibold text-gray-900">
-                        {scene.overlay}
-                      </span>
-                      <span className="mt-0.5 block text-gray-600">
-                        {scene.speech}
-                      </span>
-                      <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
-                        <span className="shrink-0 font-medium text-gray-800">
-                          {scene.photoHint
-                            ? `Fotoğraf · ${scene.photoHint}`
-                            : "Fotoğraf"}
-                        </span>
-                        <select
-                          value={scenePhotoAt(index)}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            setScenePhotoUrls((current) => {
-                              const next = narrationScenes().map((_, item) =>
-                                current[item] && selectedImages.includes(current[item])
-                                  ? current[item]
-                                  : scenePhotoAt(item)
-                              );
-                              next[index] = value;
-                              return next;
-                            });
-                          }}
-                          className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2 py-1.5"
-                        >
-                          {selectedImages.map((url, order) => (
-                            <option key={url} value={url}>
-                              Galeri {order + 1}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </li>
-                  ))}
-                </ol>
-                <p className="mt-2 text-xs text-gray-500">
-                  Jakuzi cümlesinde jakuzili kareyi, havuz cümlesinde havuz karesini seçin.
-                </p>
+              <div className="space-y-3">
+                {speechDrafts.map((scene, index) => (
+                  <div key={`${scene.photoHint ?? "sahne"}-${index}`} className="space-y-2">
+                    <StudioField label={scene.photoHint ?? `Sahne ${index + 1}`}>
+                      <input
+                        value={scene.overlay}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setSpeechDrafts((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, overlay: value } : item
+                            )
+                          );
+                        }}
+                        className="w-full rounded-xl border border-gray-200 px-3 py-2 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
+                      />
+                    </StudioField>
+                    <StudioField label="Konuşma">
+                      <textarea
+                        value={scene.speech}
+                        rows={3}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setSpeechDrafts((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, speech: value } : item
+                            )
+                          );
+                        }}
+                        className="w-full rounded-xl border border-gray-200 px-3 py-2 outline-none focus:border-teal-300 focus:ring-2 focus:ring-teal-100"
+                      />
+                    </StudioField>
+                    <StudioField label="Fotoğraf">
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedImages.map((url) => {
+                          const active = scenePhotoAt(index) === url;
+                          return (
+                            <button
+                              key={url}
+                              type="button"
+                              onClick={() => {
+                                setScenePhotoUrls((current) => {
+                                  const next = speechDrafts.map((_, item) =>
+                                    current[item] && selectedImages.includes(current[item]!)
+                                      ? current[item]!
+                                      : scenePhotoAt(item)
+                                  );
+                                  next[index] = url;
+                                  return next;
+                                });
+                              }}
+                              className={`relative h-12 w-12 overflow-hidden rounded-md border-2 ${
+                                active ? "border-teal-600" : "border-gray-200"
+                              }`}
+                            >
+                              <Image
+                                src={url}
+                                alt=""
+                                fill
+                                className="object-cover"
+                                unoptimized
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </StudioField>
+                  </div>
+                ))}
               </div>
             ) : null}
 
@@ -1233,7 +1205,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                   dönüştürülür. En fazla {maxImages} görsel.
                 </p>
               ) : null}
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8 md:grid-cols-10">
                 {source.images.slice(0, maxImages === 8 ? 24 : maxImages).map(
                   (url) => {
                     const selected = selectedImages.includes(url);
@@ -1249,7 +1221,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                         type="button"
                         onClick={() => toggleImage(url)}
                         title={item?.villaName}
-                        className={`relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition ${
+                        className={`relative aspect-square overflow-hidden rounded-lg border-2 transition ${
                           selected
                             ? "border-teal-500 ring-2 ring-teal-100"
                             : "border-gray-200 hover:border-gray-300"
@@ -1263,7 +1235,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                           unoptimized
                         />
                         {order != null ? (
-                          <span className="absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs font-bold text-white">
+                          <span className="absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">
                             {order}
                           </span>
                         ) : null}
