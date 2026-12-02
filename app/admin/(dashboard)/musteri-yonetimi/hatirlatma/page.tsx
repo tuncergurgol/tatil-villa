@@ -1,5 +1,7 @@
 import Link from "next/link";
-import CloseCustomerReminderButton from "@/components/admin/customers/CloseCustomerReminderButton";
+import CustomerReminderTable, {
+  type CustomerReminderTableRow,
+} from "@/components/admin/customers/CustomerReminderTable";
 import { formatTurkishPhoneDisplay } from "@/lib/phone-utils";
 import {
   listCustomerReminders,
@@ -53,6 +55,25 @@ export default async function CustomerRemindersPage({
     state: readFilter(params.state, ["open", "closed", "all"], "open") as ReminderListFilter["state"],
   };
   const { rows, counts } = await listCustomerReminders(filter);
+  const tableRows: CustomerReminderTableRow[] = rows.map((row) => ({
+    id: row.id,
+    guestName: row.guestName || "İsimsiz",
+    guestPhone: row.guestPhone
+      ? formatTurkishPhoneDisplay(row.guestPhone)
+      : "Telefon yok",
+    kindLabel: reminderKindLabel(row.kind),
+    stateLabel: reminderStateLabel(row),
+    note: row.note,
+    sentLabel:
+      row.sentCount > 0
+        ? `Gönderim ${row.sentCount}${row.lastSentAt ? ` · ${formatWhen(row.lastSentAt)}` : ""}`
+        : "",
+    regionLabel: row.regionLabel || "—",
+    stayLabel: formatStay(row.checkIn, row.checkOut),
+    lastMessageLabel: formatWhen(row.lastMessageAt),
+    nextRunLabel: formatWhen(row.nextRunAt),
+    closed: row.status === "closed",
+  }));
 
   function href(next: Partial<ReminderListFilter>) {
     const kind = next.kind ?? filter.kind;
@@ -75,15 +96,36 @@ export default async function CustomerRemindersPage({
             Fiyatı henüz olmayan bölgede fiyat girilince misafire haber verilir.
           </p>
           <div className="mt-3 flex flex-wrap gap-2 text-sm">
-            <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
+            <Link
+              href={href({ kind: "options", state: "open" })}
+              className={`rounded-full px-3 py-1 ${
+                filter.kind === "options" && filter.state === "open"
+                  ? "bg-amber-600 text-white"
+                  : "bg-amber-50 text-amber-800"
+              }`}
+            >
               Seçenek takibi {counts.optionsOpen}
-            </span>
-            <span className="rounded-full bg-sky-50 px-3 py-1 text-sky-800">
+            </Link>
+            <Link
+              href={href({ kind: "price", state: "open" })}
+              className={`rounded-full px-3 py-1 ${
+                filter.kind === "price" && filter.state === "open"
+                  ? "bg-sky-700 text-white"
+                  : "bg-sky-50 text-sky-800"
+              }`}
+            >
               Fiyat bekleyen {counts.priceOpen}
-            </span>
-            <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-700">
+            </Link>
+            <Link
+              href={href({ kind: "all", state: "closed" })}
+              className={`rounded-full px-3 py-1 ${
+                filter.kind === "all" && filter.state === "closed"
+                  ? "bg-gray-900 text-white"
+                  : "bg-gray-100 text-gray-700"
+              }`}
+            >
               Kapanan {counts.closed}
-            </span>
+            </Link>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {KIND_LINKS.map((item) => (
@@ -116,73 +158,12 @@ export default async function CustomerRemindersPage({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
-          {rows.length === 0 ? (
+          {tableRows.length === 0 ? (
             <p className="px-5 py-10 text-sm text-gray-500">
               Bu filtrede hatırlatma kaydı yok.
             </p>
           ) : (
-            <table className="min-w-full text-left text-sm">
-              <thead className="sticky top-0 bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
-                <tr>
-                  <th className="px-4 py-3 font-medium">Misafir</th>
-                  <th className="px-4 py-3 font-medium">Tür</th>
-                  <th className="px-4 py-3 font-medium">Durum</th>
-                  <th className="px-4 py-3 font-medium">Bölge</th>
-                  <th className="px-4 py-3 font-medium">Tarih</th>
-                  <th className="px-4 py-3 font-medium">Son yazışma</th>
-                  <th className="px-4 py-3 font-medium">Sonraki</th>
-                  <th className="px-4 py-3 font-medium" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="border-t border-gray-100 align-top">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">
-                        {row.guestName || "İsimsiz"}
-                      </div>
-                      <div className="text-gray-500">
-                        {row.guestPhone
-                          ? formatTurkishPhoneDisplay(row.guestPhone)
-                          : "Telefon yok"}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-800">
-                      {reminderKindLabel(row.kind)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-gray-900">{reminderStateLabel(row)}</div>
-                      {row.note ? (
-                        <div className="mt-1 text-xs text-rose-600">{row.note}</div>
-                      ) : null}
-                      {row.sentCount > 0 ? (
-                        <div className="mt-1 text-xs text-gray-500">
-                          Gönderim {row.sentCount}
-                          {row.lastSentAt ? ` · ${formatWhen(row.lastSentAt)}` : ""}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-gray-800">
-                      {row.regionLabel || "—"}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-gray-800">
-                      {formatStay(row.checkIn, row.checkOut)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-gray-600">
-                      {formatWhen(row.lastMessageAt)}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap text-gray-800">
-                      {formatWhen(row.nextRunAt)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {row.status === "closed" ? null : (
-                        <CloseCustomerReminderButton id={row.id} />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CustomerReminderTable rows={tableRows} />
           )}
         </div>
       </div>
