@@ -30,6 +30,11 @@ export function parseHmToMinutes(value: string): number {
   return hours * 60 + minutes;
 }
 
+export function formatBulkWhatsappPlanTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} - ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function formatBulkWhatsappTimestamp(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} - ${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -110,6 +115,111 @@ export function isBulkWhatsappScheduleWindowOpen(
   }
 
   return true;
+}
+
+type PlannedCampaign = {
+  scheduleEnabled: boolean;
+  scheduleFirstDate: Date | null;
+  scheduleFirstTime: string;
+  scheduleDays: string[];
+  scheduleStartTime: string;
+  scheduleEndTime: string;
+  intervalSeconds: number;
+  lastProcessedAt?: Date | null;
+};
+
+function startOfLocalDay(date: Date): Date {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function atLocalMinutes(day: Date, minutes: number): Date {
+  const next = startOfLocalDay(day);
+  next.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+  return next;
+}
+
+function windowOpenMinutes(campaign: PlannedCampaign, day: Date): number {
+  const start = parseHmToMinutes(campaign.scheduleStartTime);
+  if (
+    campaign.scheduleFirstDate &&
+    isSameLocalDate(day, new Date(campaign.scheduleFirstDate))
+  ) {
+    return Math.max(start, parseHmToMinutes(campaign.scheduleFirstTime));
+  }
+  return start;
+}
+
+/** Plan penceresinin içindeki ilk uygun an. */
+export function snapToBulkWhatsappWindow(campaign: PlannedCampaign, from: Date): Date {
+  let cursor = new Date(from.getTime());
+  for (let step = 0; step < 500; step += 1) {
+    if (campaign.scheduleFirstDate) {
+      const firstDay = startOfLocalDay(new Date(campaign.scheduleFirstDate));
+      if (startOfLocalDay(cursor) < firstDay) {
+        cursor = atLocalMinutes(firstDay, windowOpenMinutes(campaign, firstDay));
+        continue;
+      }
+    }
+
+    const weekday = WEEKDAY_BY_JS_DAY[cursor.getDay()]!;
+    if (campaign.scheduleDays.length > 0 && !campaign.scheduleDays.includes(weekday)) {
+      const nextDay = addLocalDays(startOfLocalDay(cursor), 1);
+      cursor = atLocalMinutes(nextDay, windowOpenMinutes(campaign, nextDay));
+      continue;
+    }
+
+    const open = windowOpenMinutes(campaign, cursor);
+    const end = parseHmToMinutes(campaign.scheduleEndTime);
+    const minutes = cursor.getHours() * 60 + cursor.getMinutes();
+    if (minutes < open) return atLocalMinutes(cursor, open);
+    if (minutes <= end) {
+      const snapped = new Date(cursor);
+      snapped.setSeconds(0, 0);
+      return snapped;
+    }
+
+    const nextDay = addLocalDays(startOfLocalDay(cursor), 1);
+    cursor = atLocalMinutes(nextDay, windowOpenMinutes(campaign, nextDay));
+  }
+
+  return cursor;
+}
+
+export function planBulkWhatsappPendingTimes(
+  campaign: PlannedCampaign,
+  pendingCount: number,
+  now = new Date()
+): Date[] {
+  if (!campaign.scheduleEnabled || pendingCount <= 0) return [];
+
+  let cursor: Date;
+  if (campaign.lastProcessedAt) {
+    const afterLast = new Date(
+      campaign.lastProcessedAt.getTime() + Math.max(1, campaign.intervalSeconds) * 1000
+    );
+    cursor = afterLast > now ? afterLast : now;
+  } else if (campaign.scheduleFirstDate) {
+    const firstDay = startOfLocalDay(new Date(campaign.scheduleFirstDate));
+    cursor = atLocalMinutes(firstDay, windowOpenMinutes(campaign, firstDay));
+  } else {
+    cursor = now;
+  }
+
+  const times: Date[] = [];
+  for (let index = 0; index < pendingCount; index += 1) {
+    const slot = snapToBulkWhatsappWindow(campaign, cursor);
+    times.push(slot);
+    cursor = new Date(slot.getTime() + Math.max(1, campaign.intervalSeconds) * 1000);
+  }
+  return times;
 }
 
 export const BULK_WHATSAPP_MESSAGE_STATUS_LABELS = {

@@ -21,6 +21,7 @@ type CampaignConfig = {
   appendTimestamp: boolean;
   intervalSeconds: number;
   tagFilterIds: string[];
+  tagExcludeIds: string[];
   scheduleEnabled: boolean;
   scheduleFirstDate?: Date | null;
   scheduleFirstTime: string;
@@ -29,17 +30,33 @@ type CampaignConfig = {
   scheduleEndTime: string;
 };
 
-export async function getBulkWhatsappRecipients(tagFilterIds: string[]) {
+export async function getBulkWhatsappRecipients(
+  tagFilterIds: string[],
+  tagExcludeIds: string[] = []
+) {
+  const includeIds = tagFilterIds.filter((id) => !tagExcludeIds.includes(id));
+  const excludeIds = tagExcludeIds.filter(Boolean);
   const customers = await prisma.customer.findMany({
     where: {
       active: true,
       blacklisted: false,
       phone: { not: "" },
-      ...(tagFilterIds.length > 0
+      ...(includeIds.length > 0
         ? {
             tags: {
               some: {
-                tagId: { in: tagFilterIds },
+                tagId: { in: includeIds },
+              },
+            },
+          }
+        : {}),
+      ...(excludeIds.length > 0
+        ? {
+            NOT: {
+              tags: {
+                some: {
+                  tagId: { in: excludeIds },
+                },
               },
             },
           }
@@ -89,7 +106,10 @@ export async function getBulkWhatsappRecipients(tagFilterIds: string[]) {
 export async function createBulkWhatsappCampaign(
   config: CampaignConfig & { createdBy: string }
 ) {
-  const recipients = await getBulkWhatsappRecipients(config.tagFilterIds);
+  const recipients = await getBulkWhatsappRecipients(
+    config.tagFilterIds,
+    config.tagExcludeIds
+  );
   if (recipients.length === 0) {
     throw new Error("Seçilen filtreye uygun telefonlu müşteri bulunamadı");
   }
@@ -107,6 +127,7 @@ export async function createBulkWhatsappCampaign(
       appendTimestamp: config.appendTimestamp,
       intervalSeconds: Math.max(1, config.intervalSeconds),
       tagFilterIds: config.tagFilterIds,
+      tagExcludeIds: config.tagExcludeIds,
       scheduleEnabled: config.scheduleEnabled,
       scheduleFirstDate: config.scheduleFirstDate ?? null,
       scheduleFirstTime: config.scheduleFirstTime,

@@ -1,5 +1,87 @@
 import { BulkWhatsappMessageStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { planBulkWhatsappPendingTimes } from "@/lib/bulk-whatsapp";
+
+const reportMessageSelect = {
+  id: true,
+  customerName: true,
+  phone: true,
+  tagLabels: true,
+  renderedBody: true,
+  status: true,
+  errorMessage: true,
+  sentAt: true,
+  createdAt: true,
+  campaign: {
+    select: {
+      id: true,
+      title: true,
+      scheduleEnabled: true,
+    },
+  },
+} as const;
+
+async function withPlannedSendTimes<
+  T extends {
+    id: string;
+    createdAt: Date;
+    status: BulkWhatsappMessageStatus;
+    campaign: { id: string; scheduleEnabled: boolean };
+  },
+>(messages: T[]) {
+  const campaignIds = [
+    ...new Set(
+      messages.filter((item) => item.campaign.scheduleEnabled).map((item) => item.campaign.id)
+    ),
+  ];
+  if (campaignIds.length === 0) {
+    return messages.map((item) => ({ ...item, plannedAt: null as string | null }));
+  }
+
+  const [campaigns, pending] = await Promise.all([
+    prisma.bulkWhatsappCampaign.findMany({
+      where: { id: { in: campaignIds }, scheduleEnabled: true },
+      select: {
+        id: true,
+        scheduleEnabled: true,
+        scheduleFirstDate: true,
+        scheduleFirstTime: true,
+        scheduleDays: true,
+        scheduleStartTime: true,
+        scheduleEndTime: true,
+        intervalSeconds: true,
+        lastProcessedAt: true,
+      },
+    }),
+    prisma.bulkWhatsappOutboundMessage.findMany({
+      where: {
+        campaignId: { in: campaignIds },
+        status: { in: [BulkWhatsappMessageStatus.PENDING, BulkWhatsappMessageStatus.SENDING] },
+      },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, campaignId: true },
+    }),
+  ]);
+
+  const plannedById = new Map<string, string>();
+  for (const campaign of campaigns) {
+    const queue = pending.filter((item) => item.campaignId === campaign.id);
+    const times = planBulkWhatsappPendingTimes(campaign, queue.length);
+    queue.forEach((item, index) => {
+      const time = times[index];
+      if (time) plannedById.set(item.id, time.toISOString());
+    });
+  }
+
+  return messages.map((item) => ({
+    ...item,
+    plannedAt:
+      item.status === BulkWhatsappMessageStatus.PENDING ||
+      item.status === BulkWhatsappMessageStatus.SENDING
+        ? plannedById.get(item.id) ?? null
+        : null,
+  }));
+}
 
 export async function getBulkWhatsappPageData() {
   const [templates, tags, activeCampaign, reportMessages] = await Promise.all([
@@ -34,6 +116,7 @@ export async function getBulkWhatsappPageData() {
         intervalSeconds: true,
         status: true,
         tagFilterIds: true,
+        tagExcludeIds: true,
         scheduleEnabled: true,
         scheduleFirstDate: true,
         scheduleFirstTime: true,
@@ -49,22 +132,7 @@ export async function getBulkWhatsappPageData() {
     prisma.bulkWhatsappOutboundMessage.findMany({
       orderBy: { createdAt: "desc" },
       take: 500,
-      select: {
-        id: true,
-        customerName: true,
-        phone: true,
-        tagLabels: true,
-        status: true,
-        errorMessage: true,
-        sentAt: true,
-        createdAt: true,
-        campaign: {
-          select: {
-            id: true,
-            title: true,
-          },
-        },
-      },
+      select: reportMessageSelect,
     }),
   ]);
 
@@ -72,7 +140,7 @@ export async function getBulkWhatsappPageData() {
     templates,
     tags,
     activeCampaign,
-    reportMessages,
+    reportMessages: await withPlannedSendTimes(reportMessages),
   };
 }
 
@@ -97,23 +165,8 @@ export async function getBulkWhatsappReportMessages(filters?: {
     },
     orderBy: { createdAt: "desc" },
     take: 500,
-    select: {
-      id: true,
-      customerName: true,
-      phone: true,
-      tagLabels: true,
-      status: true,
-      errorMessage: true,
-      sentAt: true,
-      createdAt: true,
-      campaign: {
-        select: {
-          id: true,
-          title: true,
-        },
-      },
-    },
+    select: reportMessageSelect,
   });
 
-  return messages;
+  return withPlannedSendTimes(messages);
 }

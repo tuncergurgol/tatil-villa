@@ -363,6 +363,7 @@ model BulkWhatsappCampaign {
   intervalSeconds   Int                        @default(5)
   status            BulkWhatsappCampaignStatus @default(DRAFT)
   tagFilterIds      String[]                   @default([])
+  tagExcludeIds     String[]                   @default([])
   scheduleEnabled   Boolean                    @default(false)
   scheduleFirstDate DateTime?                  @db.Date
   scheduleFirstTime String                     @default("10:00")

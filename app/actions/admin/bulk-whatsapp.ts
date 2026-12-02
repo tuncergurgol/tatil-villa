@@ -15,6 +15,10 @@ import {
   setBulkWhatsappCampaignStatus,
 } from "@/lib/bulk-whatsapp-service";
 import { getBulkWhatsappReportMessages } from "@/lib/queries/bulk-whatsapp";
+import { renderBulkWhatsappMessage } from "@/lib/bulk-whatsapp";
+import { sendCustomerNotificationWhatsApp } from "@/lib/whatsapp-delivery";
+import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
+import { isBlacklistedContact } from "@/lib/customer-blacklist";
 
 const BULK_WHATSAPP_PATH = "/admin/pazarlama/toplu-mesaj";
 
@@ -85,6 +89,7 @@ const campaignSchema = z.object({
   appendTimestamp: z.coerce.boolean().default(false),
   intervalSeconds: z.coerce.number().int().min(1).max(3600).default(5),
   tagFilterIds: z.array(z.string()).default([]),
+  tagExcludeIds: z.array(z.string()).default([]),
   scheduleEnabled: z.coerce.boolean().default(false),
   scheduleFirstDate: z.string().optional().default(""),
   scheduleFirstTime: z.string().regex(/^\d{2}:\d{2}$/).default("10:00"),
@@ -105,6 +110,7 @@ export async function createBulkWhatsappCampaignAction(input: {
   appendTimestamp: boolean;
   intervalSeconds: number;
   tagFilterIds: string[];
+  tagExcludeIds: string[];
   scheduleEnabled: boolean;
   scheduleFirstDate?: string;
   scheduleFirstTime: string;
@@ -192,13 +198,53 @@ export async function getBulkWhatsappReportAction(filters?: {
   return getBulkWhatsappReportMessages(filters);
 }
 
-export async function previewBulkWhatsappRecipientCountAction(
-  tagFilterIds: string[]
+export async function previewBulkWhatsappRecipientsAction(
+  tagFilterIds: string[],
+  tagExcludeIds: string[] = []
 ) {
   await requireAdmin();
   const { getBulkWhatsappRecipients } = await import(
     "@/lib/bulk-whatsapp-service"
   );
-  const recipients = await getBulkWhatsappRecipients(tagFilterIds);
-  return { count: recipients.length };
+  const recipients = await getBulkWhatsappRecipients(tagFilterIds, tagExcludeIds);
+  return {
+    count: recipients.length,
+    recipients: recipients.slice(0, 200).map((recipient) => ({
+      customerName: recipient.customerName,
+      phone: recipient.phone,
+      tagLabels: recipient.tagLabels,
+    })),
+  };
+}
+
+export async function sendBulkWhatsappTestAction(input: {
+  phone: string;
+  messageBody: string;
+  salutation: BulkWhatsappSalutation;
+  appendTimestamp: boolean;
+}) {
+  await requireAdmin();
+  const phone = input.phone.trim();
+  const digits = normalizeTurkishPhoneDigits(phone);
+  if (digits.length < 10) {
+    return { error: "Geçerli bir WhatsApp numarası girin" };
+  }
+  if (!input.messageBody.trim()) {
+    return { error: "Önce mesajı yazın" };
+  }
+  if (await isBlacklistedContact({ phone })) {
+    return { error: "Bu numara kara listede, test mesajı gönderilmedi" };
+  }
+
+  const text = renderBulkWhatsappMessage({
+    body: input.messageBody,
+    customerName: "Misafir",
+    salutation: input.salutation,
+    appendTimestamp: input.appendTimestamp,
+  });
+  const result = await sendCustomerNotificationWhatsApp(phone, text);
+  if (!result.ok) {
+    return { error: result.error ?? "Test mesajı gönderilemedi" };
+  }
+  return { success: true as const };
 }

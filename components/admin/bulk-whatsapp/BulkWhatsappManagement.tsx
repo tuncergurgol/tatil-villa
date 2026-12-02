@@ -18,7 +18,8 @@ import {
   createBulkWhatsappTemplateAction,
   deleteBulkWhatsappTemplateAction,
   pauseBulkWhatsappCampaignAction,
-  previewBulkWhatsappRecipientCountAction,
+  previewBulkWhatsappRecipientsAction,
+  sendBulkWhatsappTestAction,
   processBulkWhatsappNextAction,
   resumeBulkWhatsappCampaignAction,
   startBulkWhatsappCampaignAction,
@@ -54,6 +55,20 @@ function formatDateTime(value: Date | string | null | undefined) {
   });
 }
 
+function formatPlanTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} - ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+type RecipientPreview = {
+  customerName: string;
+  phone: string;
+  tagLabels: string[];
+};
+
 export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementProps) {
   const router = useRouter();
   const [templates, setTemplates] = useState(data.templates);
@@ -69,7 +84,12 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   const [appendTimestamp, setAppendTimestamp] = useState(false);
   const [intervalSeconds, setIntervalSeconds] = useState(5);
   const [tagFilterIds, setTagFilterIds] = useState<string[]>([]);
+  const [tagExcludeIds, setTagExcludeIds] = useState<string[]>([]);
   const [recipientCount, setRecipientCount] = useState<number | null>(null);
+  const [recipientPreview, setRecipientPreview] = useState<RecipientPreview[]>([]);
+  const [testOpen, setTestOpen] = useState(false);
+  const [testPhone, setTestPhone] = useState("");
+  const [testNotice, setTestNotice] = useState<string | null>(null);
 
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleFirstDate, setScheduleFirstDate] = useState("");
@@ -112,13 +132,15 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
 
   useEffect(() => {
     let cancelled = false;
-    previewBulkWhatsappRecipientCountAction(tagFilterIds).then((result) => {
-      if (!cancelled) setRecipientCount(result.count);
+    previewBulkWhatsappRecipientsAction(tagFilterIds, tagExcludeIds).then((result) => {
+      if (cancelled) return;
+      setRecipientCount(result.count);
+      setRecipientPreview(result.recipients);
     });
     return () => {
       cancelled = true;
     };
-  }, [tagFilterIds]);
+  }, [tagExcludeIds, tagFilterIds]);
 
   const filteredReport = useMemo(() => {
     return reportMessages.filter((item) => {
@@ -137,6 +159,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       appendTimestamp,
       intervalSeconds,
       tagFilterIds,
+      tagExcludeIds,
       scheduleEnabled,
       scheduleFirstDate,
       scheduleFirstTime,
@@ -152,6 +175,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       appendTimestamp,
       intervalSeconds,
       tagFilterIds,
+      tagExcludeIds,
       scheduleEnabled,
       scheduleFirstDate,
       scheduleFirstTime,
@@ -266,12 +290,32 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
     });
   }
 
-  function toggleTagFilter(tagId: string) {
-    setTagFilterIds((current) =>
-      current.includes(tagId)
-        ? current.filter((id) => id !== tagId)
-        : [...current, tagId]
-    );
+  function chooseIncludedTags(ids: string[]) {
+    setTagFilterIds(ids);
+    setTagExcludeIds((current) => current.filter((id) => !ids.includes(id)));
+  }
+
+  function chooseExcludedTags(ids: string[]) {
+    setTagExcludeIds(ids);
+    setTagFilterIds((current) => current.filter((id) => !ids.includes(id)));
+  }
+
+  function handleTestSend() {
+    setTestNotice(null);
+    setError(null);
+    startTransition(async () => {
+      const result = await sendBulkWhatsappTestAction({
+        phone: testPhone,
+        messageBody,
+        salutation,
+        appendTimestamp,
+      });
+      if (result.error) {
+        setTestNotice(result.error);
+        return;
+      }
+      setTestNotice("Test mesajı gönderildi");
+    });
   }
 
   function toggleScheduleDay(dayId: string) {
@@ -305,6 +349,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         intervalSeconds: campaignConfig.intervalSeconds,
         status: startImmediately && !scheduleEnabled ? "RUNNING" : created.status ?? "DRAFT",
         tagFilterIds: campaignConfig.tagFilterIds,
+        tagExcludeIds: campaignConfig.tagExcludeIds,
         scheduleEnabled: campaignConfig.scheduleEnabled,
         scheduleFirstDate: campaignConfig.scheduleFirstDate
           ? new Date(campaignConfig.scheduleFirstDate)
@@ -529,33 +574,6 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
               />
             </label>
 
-            <div>
-              <p className="mb-2 text-sm font-medium text-gray-700">Müşteri etiket filtresi</p>
-              <div className="flex flex-wrap gap-2">
-                {data.tags.map((tag) => (
-                  <label
-                    key={tag.id}
-                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${
-                      tagFilterIds.includes(tag.id)
-                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                        : "border-gray-200 bg-gray-50 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={tagFilterIds.includes(tag.id)}
-                      onChange={() => toggleTagFilter(tag.id)}
-                    />
-                    {tag.name}
-                  </label>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-gray-500">
-                Hedef müşteri: {recipientCount ?? "…"} kişi
-                {tagFilterIds.length === 0 ? " (tüm aktif telefonlu müşteriler)" : ""}
-              </p>
-            </div>
           </div>
         </div>
 
@@ -654,6 +672,17 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={isPending || !messageBody.trim()}
+                onClick={() => {
+                  setTestNotice(null);
+                  setTestOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
+              >
+                Test gönderimi
+              </button>
+              <button
+                type="button"
                 disabled={isPending}
                 onClick={() => handleCreateAndStart(true)}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
@@ -703,6 +732,100 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         </div>
       </section>
 
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+        <h2 className="font-semibold text-gray-900">Gönderim Listesi</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Hazırlanan mesaj bu listedeki sırayla gider. Dahil boşsa tüm telefonlu müşteriler alınır;
+          hariç tutulan etiketler listeden düşer.
+        </p>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-gray-700">Dahil olan etiketler</span>
+            <select
+              multiple
+              value={tagFilterIds}
+              onChange={(event) =>
+                chooseIncludedTags(
+                  Array.from(event.target.selectedOptions, (option) => option.value)
+                )
+              }
+              className="h-36 w-full rounded-xl border border-gray-200 px-3 py-2"
+            >
+              {data.tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-gray-700">Hariç olan etiketler</span>
+            <select
+              multiple
+              value={tagExcludeIds}
+              onChange={(event) =>
+                chooseExcludedTags(
+                  Array.from(event.target.selectedOptions, (option) => option.value)
+                )
+              }
+              className="h-36 w-full rounded-xl border border-gray-200 px-3 py-2"
+            >
+              {data.tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="mt-3 text-sm text-gray-700">
+          {recipientCount ?? "…"} kişi
+          {tagFilterIds.length === 0 ? " · dahil seçilmedi, tüm telefonlu müşteriler" : ""}
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+              <tr>
+                <th className="px-3 py-2">Sıra</th>
+                <th className="px-3 py-2">Müşteri</th>
+                <th className="px-3 py-2">Telefon</th>
+                <th className="px-3 py-2">Etiketler</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {recipientPreview.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-3 py-6 text-center text-gray-500">
+                    Bu etiketlere uyan telefonlu müşteri yok
+                  </td>
+                </tr>
+              ) : (
+                recipientPreview.map((recipient, index) => (
+                  <tr key={`${recipient.phone}-${index}`}>
+                    <td className="px-3 py-2 text-gray-500">{index + 1}</td>
+                    <td className="px-3 py-2 font-medium text-gray-900">
+                      {recipient.customerName || "İsimsiz"}
+                    </td>
+                    <td className="px-3 py-2 text-gray-700">
+                      {formatStoredTurkishPhoneDisplay(recipient.phone)}
+                    </td>
+                    <td className="px-3 py-2 text-gray-600">
+                      {recipient.tagLabels.join(", ") || "—"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+          {recipientCount != null && recipientCount > recipientPreview.length ? (
+            <p className="mt-2 text-xs text-gray-500">
+              İlk {recipientPreview.length} kişi gösteriliyor. Gönderim {recipientCount} kişinin
+              tamamına bu sırayla gider.
+            </p>
+          ) : null}
+        </div>
+      </section>
+
       <section className="rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-5 py-4">
           <h2 className="font-semibold text-gray-900">Gönderim Raporu</h2>
@@ -742,13 +865,15 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                 <th className="px-4 py-3">Etiketler</th>
                 <th className="px-4 py-3">Durum</th>
                 <th className="px-4 py-3">Kampanya</th>
+                <th className="px-4 py-3">Mesaj</th>
                 <th className="px-4 py-3">Tarih</th>
+                <th className="px-4 py-3">Planlanan gönderim zamanı</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredReport.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
                     Kayıt yok
                   </td>
                 </tr>
@@ -780,8 +905,17 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                         : ""}
                     </td>
                     <td className="px-4 py-3 text-gray-600">{item.campaign.title}</td>
+                    <td className="max-w-xs px-4 py-3 text-gray-600">
+                      <p className="line-clamp-2 whitespace-pre-wrap">{item.renderedBody}</p>
+                    </td>
                     <td className="px-4 py-3 text-gray-600">
                       {formatDateTime(item.sentAt ?? item.createdAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-800">
+                      {item.campaign.scheduleEnabled &&
+                      (item.status === "PENDING" || item.status === "SENDING")
+                        ? formatPlanTime(item.plannedAt)
+                        : "—"}
                     </td>
                   </tr>
                 ))
@@ -790,6 +924,46 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           </table>
         </div>
       </section>
+
+      {testOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-lg font-semibold text-gray-900">Test gönderimi</h3>
+            <p className="mt-1 text-sm text-gray-500">
+              Hazırlanan mesajdan 1 adet, yazdığınız WhatsApp numarasına gider.
+            </p>
+            <label className="mt-4 block text-sm">
+              <span className="mb-1 block font-medium text-gray-700">WhatsApp numarası</span>
+              <input
+                value={testPhone}
+                onChange={(event) => setTestPhone(event.target.value)}
+                placeholder="05xx xxx xx xx"
+                className="w-full rounded-xl border border-gray-200 px-3 py-2"
+              />
+            </label>
+            {testNotice ? (
+              <p className="mt-3 text-sm text-gray-700">{testNotice}</p>
+            ) : null}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTestOpen(false)}
+                className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700"
+              >
+                Kapat
+              </button>
+              <button
+                type="button"
+                disabled={isPending || !testPhone.trim()}
+                onClick={handleTestSend}
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {isPending ? "Gönderiliyor" : "Gönder"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {templateModalOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
