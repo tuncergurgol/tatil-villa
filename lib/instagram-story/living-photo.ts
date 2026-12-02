@@ -37,7 +37,7 @@ export function livingPhotoMaskGraph(width: number, height: number): string {
 export function livingPhotoGraph(width: number, height: number): string {
   const fit = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
   return [
-    `[0:v]${fit},format=rgb24,split=3[base][ws][ss]`,
+    `[0:v]${fit},format=rgb24,split=4[base][ws][ss][still]`,
     `[1:v]scale=${width}:${height},format=gbrp[wmask]`,
     `[2:v]scale=${width}:${height},format=gbrp[pmask]`,
     `[3:v]scale=${width}:${height},format=gray[wx]`,
@@ -47,7 +47,7 @@ export function livingPhotoGraph(width: number, height: number): string {
     `[ws][wx][wy]displace=edge=smear[waved]`,
     `[ss][sx][sy]displace=edge=smear[swayed]`,
     `[base][waved][wmask]maskedmerge[mid]`,
-    `[mid][swayed][pmask]maskedmerge,format=yuv420p[bg]`,
+    `[mid][swayed][pmask]maskedmerge,format=rgb24[bg]`,
   ].join(";");
 }
 

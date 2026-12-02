@@ -378,8 +378,22 @@ export async function renderNarratedVideo(
           ? Math.round(options.height * 0.74)
           : Math.round(options.height * 0.88);
         const hostX = portrait ? 0 : 24;
-        const hostY = "main_h-overlay_h";
-        filter += `;[${inputIndex}:v]fps=${fps},scale=-2:${hostH}:flags=lanczos,format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto[host]`;
+        const hostW = Math.round((hostH * 540) / 960);
+        const cover = Math.min(
+          0.98,
+          (hostX + hostW + Math.round(options.width * 0.06)) / options.width
+        );
+        const alpha = "alpha(X\\,Y)";
+        const red = "r(X\\,Y)";
+        const green = "g(X\\,Y)";
+        const blue = "b(X\\,Y)";
+        const clean =
+          `geq=r='${red}':g='if(gt(${alpha}\\,220)\\,${green}\\,min(${green}\\,${red}+12))'` +
+          `:b='if(gt(${alpha}\\,220)\\,${blue}\\,min(${blue}\\,${red}+16))'` +
+          `:a='if(gt(${alpha}\\,200)\\,${alpha}\\,${alpha}*${alpha}/255)'`;
+        filter += `;[bg][still]blend=all_expr='if(lt(X\\,W*${cover.toFixed(3)})\\,B\\,A)'[plate]`;
+        filter += `;[${inputIndex}:v]fps=${fps},scale=-2:${hostH}:flags=lanczos,format=rgba,${clean}[fg]`;
+        filter += `;[plate][fg]overlay=x=${hostX}:y='main_h-overlay_h':eof_action=repeat:format=auto[host]`;
         ffmpegArgs.push("-c:v", "libvpx-vp9", "-i", talkPath);
         mapLabel = "[host]";
         inputIndex += 1;
@@ -390,6 +404,9 @@ export async function renderNarratedVideo(
         mapLabel = "[v]";
       } else if (mapLabel === "[host]") {
         filter += `;[host]format=yuv420p[v]`;
+        mapLabel = "[v]";
+      } else {
+        filter += `;[bg]format=yuv420p[v]`;
         mapLabel = "[v]";
       }
       ffmpegArgs.push(
