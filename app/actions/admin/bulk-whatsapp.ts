@@ -87,6 +87,7 @@ const campaignSchema = z.object({
   templateId: z.string().optional().default(""),
   salutation: z.enum(["NONE", "SAYIN", "MERHABA"]).default("NONE"),
   appendTimestamp: z.coerce.boolean().default(false),
+  useCustomerName: z.coerce.boolean().default(false),
   intervalSeconds: z.coerce.number().int().min(1).max(3600).default(5),
   tagFilterIds: z.array(z.string()).default([]),
   tagExcludeIds: z.array(z.string()).default([]),
@@ -108,6 +109,7 @@ export async function createBulkWhatsappCampaignAction(input: {
   templateId?: string;
   salutation: BulkWhatsappSalutation;
   appendTimestamp: boolean;
+  useCustomerName: boolean;
   intervalSeconds: number;
   tagFilterIds: string[];
   tagExcludeIds: string[];
@@ -222,6 +224,7 @@ export async function sendBulkWhatsappTestAction(input: {
   messageBody: string;
   salutation: BulkWhatsappSalutation;
   appendTimestamp: boolean;
+  useCustomerName: boolean;
 }) {
   await requireAdmin();
   const phone = input.phone.trim();
@@ -241,6 +244,7 @@ export async function sendBulkWhatsappTestAction(input: {
     customerName: "Misafir",
     salutation: input.salutation,
     appendTimestamp: input.appendTimestamp,
+    useCustomerName: input.useCustomerName,
   });
   const result = await sendCustomerNotificationWhatsApp(phone, text);
   if (!result.ok) {

@@ -12,6 +12,7 @@ import {
   Send,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   createBulkWhatsappCampaignAction,
@@ -81,6 +82,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   const [title, setTitle] = useState("");
   const [messageBody, setMessageBody] = useState(data.templates[0]?.body ?? "");
   const [salutation, setSalutation] = useState<SalutationMode>("NONE");
+  const [useCustomerName, setUseCustomerName] = useState(false);
   const [appendTimestamp, setAppendTimestamp] = useState(false);
   const [intervalSeconds, setIntervalSeconds] = useState(5);
   const [tagFilterIds, setTagFilterIds] = useState<string[]>([]);
@@ -156,6 +158,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       messageBody,
       templateId: selectedTemplateId,
       salutation,
+      useCustomerName,
       appendTimestamp,
       intervalSeconds,
       tagFilterIds,
@@ -172,6 +175,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       messageBody,
       selectedTemplateId,
       salutation,
+      useCustomerName,
       appendTimestamp,
       intervalSeconds,
       tagFilterIds,
@@ -300,6 +304,14 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
     setTagFilterIds((current) => current.filter((id) => !ids.includes(id)));
   }
 
+  function removeIncludedTag(id: string) {
+    setTagFilterIds((current) => current.filter((item) => item !== id));
+  }
+
+  function removeExcludedTag(id: string) {
+    setTagExcludeIds((current) => current.filter((item) => item !== id));
+  }
+
   function handleTestSend() {
     setTestNotice(null);
     setError(null);
@@ -309,6 +321,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         messageBody,
         salutation,
         appendTimestamp,
+        useCustomerName,
       });
       if (result.error) {
         setTestNotice(result.error);
@@ -538,7 +551,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
               />
             </label>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
               <label className="block text-sm">
                 <span className="mb-1 block font-medium text-gray-700">Hitap</span>
                 <select
@@ -551,7 +564,15 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                   <option value="MERHABA">Merhaba,</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2 pt-7 text-sm text-gray-700">
+              <label className="flex items-center gap-2 pb-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={useCustomerName}
+                  onChange={(e) => setUseCustomerName(e.target.checked)}
+                />
+                Müşteri adını kullan
+              </label>
+              <label className="flex items-center gap-2 pb-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
                   checked={appendTimestamp}
@@ -560,6 +581,12 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                 Zaman damgası ekle
               </label>
             </div>
+            {useCustomerName ? (
+              <p className="text-xs text-gray-500">
+                Gönderimde müşteri listesindeki ad soyad yazılır. Kayıtta ad yerine yalnızca
+                telefon varsa isim eklenmez.
+              </p>
+            ) : null}
 
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-gray-700">
@@ -739,6 +766,57 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           Hazırlanan mesaj bu listedeki sırayla gider. Dahil boşsa tüm telefonlu müşteriler alınır;
           hariç tutulan etiketler listeden düşer. KARA LİSTE etiketi olanlar listeye girmez.
         </p>
+        <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Seçilen etiketler
+          </p>
+          {tagFilterIds.length + tagExcludeIds.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-500">Etiket seçilmedi</p>
+          ) : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {tagFilterIds.map((id) => {
+                const tag = data.tags.find((item) => item.id === id);
+                if (!tag) return null;
+                return (
+                  <span
+                    key={`in-${id}`}
+                    className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-900"
+                  >
+                    {tag.name}
+                    <button
+                      type="button"
+                      onClick={() => removeIncludedTag(id)}
+                      className="rounded-full p-0.5 hover:bg-sky-200"
+                      aria-label={`${tag.name} dahil seçimini kaldır`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
+              {tagExcludeIds.map((id) => {
+                const tag = data.tags.find((item) => item.id === id);
+                if (!tag) return null;
+                return (
+                  <span
+                    key={`out-${id}`}
+                    className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-1 text-xs font-medium text-rose-900"
+                  >
+                    Hariç: {tag.name}
+                    <button
+                      type="button"
+                      onClick={() => removeExcludedTag(id)}
+                      className="rounded-full p-0.5 hover:bg-rose-200"
+                      aria-label={`${tag.name} hariç seçimini kaldır`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Dahil olan etiketler</span>

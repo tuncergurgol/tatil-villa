@@ -20,6 +20,7 @@ type CampaignConfig = {
   templateId?: string | null;
   salutation: BulkWhatsappSalutation;
   appendTimestamp: boolean;
+  useCustomerName: boolean;
   intervalSeconds: number;
   tagFilterIds: string[];
   tagExcludeIds: string[];
@@ -139,6 +140,7 @@ export async function createBulkWhatsappCampaign(
       templateId: config.templateId || null,
       salutation: config.salutation,
       appendTimestamp: config.appendTimestamp,
+      useCustomerName: config.useCustomerName,
       intervalSeconds: Math.max(1, config.intervalSeconds),
       tagFilterIds: config.tagFilterIds,
       tagExcludeIds: config.tagExcludeIds,
@@ -162,6 +164,7 @@ export async function createBulkWhatsappCampaign(
             customerName: recipient.customerName,
             salutation: config.salutation,
             appendTimestamp: config.appendTimestamp,
+            useCustomerName: config.useCustomerName,
           }),
           status: BulkWhatsappMessageStatus.PENDING,
         })),
@@ -279,6 +282,7 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
     customerName: nextMessage.customerName,
     salutation: campaign.salutation,
     appendTimestamp: campaign.appendTimestamp,
+    useCustomerName: campaign.useCustomerName,
     now: new Date(),
   });
 

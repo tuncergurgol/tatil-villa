@@ -40,20 +40,44 @@ export function formatBulkWhatsappTimestamp(date: Date): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} - ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+export function messageCustomerName(raw: string, useCustomerName: boolean): string {
+  if (!useCustomerName) return "";
+  const name = raw.trim();
+  if (!name) return "";
+  const digits = name.replace(/\D/g, "");
+  const letters = name.replace(/[\d\s+\-().]/g, "");
+  if (digits.length >= 8 && letters.length < 2) return "";
+  return name;
+}
+
 export function renderBulkWhatsappMessage(input: {
   body: string;
   customerName: string;
   salutation: "NONE" | "SAYIN" | "MERHABA";
   appendTimestamp: boolean;
+  useCustomerName?: boolean;
   now?: Date;
 }): string {
-  const customerName = input.customerName.trim() || "Misafir";
-  let text = input.body.replace(/##MÜŞTERİADI-SOYADI##/gi, customerName);
+  const useCustomerName = input.useCustomerName === true;
+  const customerName = messageCustomerName(input.customerName, useCustomerName);
+  const nameToken = /##MÜŞTERİADI-SOYADI##|\(\s*Misafir Adı\s*\)/gi;
+  const hasNameToken = nameToken.test(input.body);
+  nameToken.lastIndex = 0;
+  let text = input.body;
+  if (useCustomerName) {
+    text = text.replace(nameToken, customerName).replace(/[ \t]{2,}/g, " ").replace(/\s+,/g, ",");
+  }
 
-  if (input.salutation === "SAYIN") {
-    text = `Sayın, ${customerName}\n\n${text}`;
-  } else if (input.salutation === "MERHABA") {
-    text = `Merhaba, ${customerName}\n\n${text}`;
+  if (input.salutation === "SAYIN" || input.salutation === "MERHABA") {
+    const word = input.salutation === "SAYIN" ? "Sayın" : "Merhaba";
+    const bodyAlreadyGreets = new RegExp(`^\\s*${word}\\b`, "i").test(text);
+    if (!bodyAlreadyGreets) {
+      const greeting =
+        customerName && !hasNameToken ? `${word}, ${customerName}` : `${word},`;
+      text = `${greeting}\n\n${text}`;
+    }
+  } else if (customerName && !hasNameToken) {
+    text = `${customerName}\n\n${text}`;
   }
 
   if (input.appendTimestamp) {

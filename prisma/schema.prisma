@@ -361,6 +361,7 @@ model BulkWhatsappCampaign {
   messageBody       String                     @db.Text
   salutation        BulkWhatsappSalutation     @default(NONE)
   appendTimestamp   Boolean                    @default(false)
+  useCustomerName   Boolean                    @default(false)
   intervalSeconds   Int                        @default(5)
   status            BulkWhatsappCampaignStatus @default(DRAFT)
   tagFilterIds      String[]                   @default([])
