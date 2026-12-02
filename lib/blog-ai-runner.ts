@@ -9,6 +9,7 @@ import {
   parseBlogAiResponse,
   type BlogGenerationResult,
 } from "@/lib/blog-generator";
+import { sendBlogAiPublishedMail } from "@/lib/blog-ai-publish-mail";
 import { downloadBlogCoverImage } from "@/lib/blog-cover-image";
 import { generateTextWithGemini, isGeminiConfigured } from "@/lib/gemini-client";
 
@@ -251,6 +252,20 @@ export async function runBlogAiGenerationForTopic(
         },
       }),
     ]);
+
+    try {
+      await sendBlogAiPublishedMail([
+        {
+          title: post.title,
+          slug: post.slug,
+          excerpt: post.excerpt,
+          published: post.published,
+          publishedAt: post.publishedAt,
+        },
+      ]);
+    } catch (mailError) {
+      console.error("[blog-ai] yayın maili", mailError);
+    }
 
     return {
       ok: true,
