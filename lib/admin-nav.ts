@@ -218,6 +218,11 @@ export const adminNavSections: NavSection[] = [
         icon: "message-circle",
       },
       {
+        label: "Hatırlatma",
+        href: "/admin/musteri-yonetimi/hatirlatma",
+        icon: "calendar-check",
+      },
+      {
         label: "Sadakat Programı",
         href: "/admin/musteri-yonetimi/sadakat",
         icon: "ticket",

@@ -22,6 +22,11 @@ import {
   pricedAssistantVillas,
 } from "@/lib/tatil-assistant-format";
 import { missingRegionPriceReply } from "@/lib/tatil-assistant-price-gap";
+import {
+  handleReminderOnInbound,
+  priceGapReply,
+  syncReminderFromAssistantTurn,
+} from "@/lib/customer-reminders";
 import { createAssistantPublicShareLink } from "@/lib/tatil-assistant-share";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
 import { isGenericPoolRequestName } from "@/lib/villa-pool-amenities";
@@ -71,6 +76,28 @@ export type ProcessAssistantResult = {
   shareUrl?: string;
   whatsappSent?: boolean;
 };
+
+async function rememberReminder(input: {
+  conversationId: string;
+  phone?: string | null;
+  guestName?: string | null;
+  searchState: AssistantSearchState;
+  offeredCount: number;
+  reply: string;
+}) {
+  try {
+    await syncReminderFromAssistantTurn({
+      conversationId: input.conversationId,
+      phone: input.phone,
+      guestName: input.guestName,
+      searchState: input.searchState,
+      offeredCount: input.offeredCount,
+      priceGap: priceGapReply(input.reply),
+    });
+  } catch (error) {
+    console.error("[customer-reminder]", error);
+  }
+}
 
 async function expandAssistantRegionSlugs(slugs: string[] | undefined) {
   if (!slugs?.length) return slugs;
@@ -613,6 +640,28 @@ export async function processAssistantMessage(
         content: userText,
       },
     });
+    let reminderReply: string | null = null;
+    try {
+      const stored = (conversation.searchState ?? {}) as AssistantSearchState;
+      reminderReply = await handleReminderOnInbound({
+        conversationId: conversation.id,
+        userText,
+        sentVillaCount: stored.sentVillaIds?.length ?? 0,
+      });
+    } catch (error) {
+      console.error("[customer-reminder]", error);
+    }
+    if (reminderReply) {
+      await prisma.tatilAssistantMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: "assistant",
+          content: reminderReply,
+          metadata: { reminder: true },
+        },
+      });
+      return { conversationId: conversation.id, reply: reminderReply };
+    }
   }
 
   const storedState = (conversation.searchState ?? {}) as AssistantSearchState;
@@ -762,6 +811,15 @@ export async function processAssistantMessage(
       },
     });
 
+    await rememberReminder({
+      conversationId: conversation.id,
+      phone,
+      guestName: persistedGuestName(searchState.guestName, conversation.guestName),
+      searchState,
+      offeredCount: searchResults.length,
+      reply,
+    });
+
     return {
       conversationId: conversation.id,
       reply,
@@ -809,6 +867,18 @@ export async function processAssistantMessage(
           villaCount: finalized.searchResults.length,
         },
       },
+    });
+
+    await rememberReminder({
+      conversationId: conversation.id,
+      phone,
+      guestName: persistedGuestName(
+        finalized.searchState.guestName,
+        conversation.guestName
+      ),
+      searchState: finalized.searchState,
+      offeredCount: finalized.searchResults.length,
+      reply: finalized.reply,
     });
 
     return {
@@ -871,6 +941,7 @@ export async function processAssistantMessage(
       };
   let whatsappSent = false;
   let shareUrl: string | undefined;
+  let offeredCount = 0;
   if (intake.handled && intake.readyToSearch) {
     const finalized = await deliverAssistantOffers({
       searchState: nextState,
@@ -881,6 +952,7 @@ export async function processAssistantMessage(
     reply = finalized.reply;
     shareUrl = finalized.shareUrl;
     whatsappSent = finalized.whatsappSent;
+    offeredCount = finalized.searchResults.length;
   }
 
   await prisma.tatilAssistantConversation.update({
@@ -899,6 +971,15 @@ export async function processAssistantMessage(
       content: reply,
       metadata: shareUrl ? { shareUrl, whatsappSent } : { whatsappSent },
     },
+  });
+
+  await rememberReminder({
+    conversationId: conversation.id,
+    phone,
+    guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+    searchState: nextState,
+    offeredCount,
+    reply,
   });
 
   return {

@@ -59,6 +59,8 @@ CRON_FILE="$(mktemp)"
 5 * * * * curl -fsS -m 900 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/blog-generate" >>"${LOG_DIR}/blog-generate.log" 2>&1
 # tatil-villa cron — zamanlanmış rezervasyon mesajları (saat başı; 11.4 yorum, 40.2 havuz ısıtma vb.)
 0 * * * * curl -fsS -m 300 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/booking-scheduled-messages" >>"${LOG_DIR}/booking-scheduled-messages.log" 2>&1
+# tatil-villa cron — müşteri hatırlatma (15 dk fiyat kontrolü; seçenek hatırlatması yalnızca 11:00)
+*/15 * * * * curl -fsS -m 180 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/customer-reminders" >>"${LOG_DIR}/customer-reminders.log" 2>&1
 # tatil-villa cron — planlanmış toplu WhatsApp kampanyaları (5 dakikada bir)
 */5 * * * * curl -fsS -m 300 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/bulk-whatsapp" >>"${LOG_DIR}/bulk-whatsapp.log" 2>&1
 # tatil-villa cron — konut belge kontrolü (her gün 07:15; geçersiz belgeleri sil + rapor maili)
