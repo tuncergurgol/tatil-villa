@@ -7,6 +7,7 @@ import {
 import { prisma } from "@/lib/db";
 import {
   isBulkWhatsappScheduleWindowOpen,
+  messageCustomerName,
   renderBulkWhatsappMessage,
 } from "@/lib/bulk-whatsapp";
 import { sendCustomerNotificationWhatsApp } from "@/lib/whatsapp-delivery";
@@ -92,30 +93,42 @@ export async function getBulkWhatsappRecipients(
     orderBy: [{ fullName: "asc" }, { createdAt: "asc" }],
   });
 
-  const seen = new Set<string>();
-  const recipients: Array<{
-    customerId: string;
-    customerName: string;
-    phone: string;
-    tagLabels: string[];
-  }> = [];
+  const byPhone = new Map<
+    string,
+    {
+      customerId: string;
+      customerName: string;
+      phone: string;
+      tagLabels: string[];
+    }
+  >();
 
   for (const customer of customers) {
     const digits = normalizeTurkishPhoneDigits(customer.phone);
     if (digits.length < 10) continue;
     const key = digits.slice(-10);
-    if (seen.has(key)) continue;
-    seen.add(key);
-
-    recipients.push({
+    const next = {
       customerId: customer.id,
       customerName: customer.fullName,
       phone: customer.phone,
       tagLabels: customer.tags.map((entry) => entry.tag.name),
-    });
+    };
+    const previous = byPhone.get(key);
+    const previousHasName = previous
+      ? Boolean(messageCustomerName(previous.customerName, true))
+      : false;
+    const nextHasName = Boolean(messageCustomerName(next.customerName, true));
+    if (!previous || (!previousHasName && nextHasName)) {
+      byPhone.set(key, next);
+    }
   }
 
-  return recipients;
+  return [...byPhone.values()].sort((a, b) => {
+    const aNamed = messageCustomerName(a.customerName, true) ? 0 : 1;
+    const bNamed = messageCustomerName(b.customerName, true) ? 0 : 1;
+    if (aNamed !== bNamed) return aNamed - bNamed;
+    return a.customerName.localeCompare(b.customerName, "tr");
+  });
 }
 
 export async function createBulkWhatsappCampaign(
@@ -154,7 +167,7 @@ export async function createBulkWhatsappCampaign(
       totalCount: recipients.length,
       createdBy: config.createdBy,
       messages: {
-        create: recipients.map((recipient) => ({
+        create: recipients.map((recipient, index) => ({
           customerId: recipient.customerId,
           customerName: recipient.customerName,
           phone: recipient.phone,
@@ -167,6 +180,7 @@ export async function createBulkWhatsappCampaign(
             useCustomerName: config.useCustomerName,
           }),
           status: BulkWhatsappMessageStatus.PENDING,
+          createdAt: new Date(Date.now() + index),
         })),
       },
     },

@@ -31,6 +31,7 @@ import {
   BULK_WHATSAPP_CAMPAIGN_STATUS_LABELS,
   BULK_WHATSAPP_MESSAGE_STATUS_LABELS,
   BULK_WHATSAPP_WEEKDAYS,
+  messageCustomerName,
 } from "@/lib/bulk-whatsapp";
 import type { BulkWhatsappPageData } from "@/lib/queries/bulk-whatsapp";
 import { formatStoredTurkishPhoneDisplay } from "@/lib/phone-utils";
@@ -883,7 +884,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                   <tr key={`${recipient.phone}-${index}`}>
                     <td className="px-3 py-2 text-gray-500">{index + 1}</td>
                     <td className="px-3 py-2 font-medium text-gray-900">
-                      {recipient.customerName || "İsimsiz"}
+                      {messageCustomerName(recipient.customerName, true) || "İsimsiz"}
                     </td>
                     <td className="px-3 py-2 text-gray-700">
                       {formatStoredTurkishPhoneDisplay(recipient.phone)}
@@ -898,8 +899,8 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           </table>
           {recipientCount != null && recipientCount > recipientPreview.length ? (
             <p className="mt-2 text-xs text-gray-500">
-              İlk {recipientPreview.length} kişi gösteriliyor. Gönderim {recipientCount} kişinin
-              tamamına bu sırayla gider.
+              İlk {recipientPreview.length} kişi gösteriliyor. İsimli kayıtlar önde.
+              Gönderim {recipientCount} kişinin tamamına bu sırayla gider.
             </p>
           ) : null}
         </div>
