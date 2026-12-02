@@ -16,7 +16,7 @@ import {
 } from "@/lib/bulk-whatsapp-service";
 import { getBulkWhatsappReportMessages } from "@/lib/queries/bulk-whatsapp";
 
-const BULK_WHATSAPP_PATH = "/admin/acente/toplu-mesaj";
+const BULK_WHATSAPP_PATH = "/admin/pazarlama/toplu-mesaj";
 
 function revalidateBulkWhatsappPaths() {
   revalidatePath(BULK_WHATSAPP_PATH);

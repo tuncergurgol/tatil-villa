@@ -201,6 +201,11 @@ export const adminNavSections: NavSection[] = [
         href: "/admin/pazarlama/instagram-story",
         icon: "film",
       },
+      {
+        label: "Toplu Mesaj",
+        href: "/admin/pazarlama/toplu-mesaj",
+        icon: "megaphone",
+      },
     ],
   },
   {
@@ -307,11 +312,6 @@ export const adminAgencyNav: NavGroup = {
   icon: "building",
   items: [
     { label: "Şirket", href: "/admin/acente/sirket", icon: "building" },
-    {
-      label: "Toplu Mesaj",
-      href: "/admin/acente/toplu-mesaj",
-      icon: "megaphone",
-    },
     {
       label: "Takvim Import",
       href: "/admin/acente/takvim-import",

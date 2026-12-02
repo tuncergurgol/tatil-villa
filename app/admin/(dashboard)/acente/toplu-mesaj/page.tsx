@@ -1,9 +1,5 @@
-import BulkWhatsappManagement from "@/components/admin/bulk-whatsapp/BulkWhatsappManagement";
-import { getBulkWhatsappPageData } from "@/lib/queries/bulk-whatsapp";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function TopluMesajPage() {
-  const data = await getBulkWhatsappPageData();
-  return <BulkWhatsappManagement data={data} />;
+export default function EskiTopluMesajPage() {
+  redirect("/admin/pazarlama/toplu-mesaj");
 }
