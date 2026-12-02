@@ -75,6 +75,8 @@ CRON_FILE="$(mktemp)"
 50 23 * * * curl -fsS -m 300 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/stay-status-complete" >>"${LOG_DIR}/stay-status-complete.log" 2>&1
 # tatil-villa cron — IndexNow (Bing/Yandex/Edge/Opera) günlük URL bildirimi
 20 6 * * * curl -fsS -m 240 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/indexnow" >>"${LOG_DIR}/indexnow.log" 2>&1
+# tatil-villa cron — SEO + GEO haftalık rapor (her pazartesi 07:00 Europe/Istanbul; tuncer@)
+0 7 * * 1 curl -fsS -m 900 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/seo-geo-report" >>"${LOG_DIR}/seo-geo-report.log" 2>&1
 # tatil-villa cron — Meta katalog feed önbellek (saatte bir; Commerce Manager doğrulayıcısı için hızlı XML)
 45 * * * * cd ${APP_DIR} && npx tsx scripts/warm-meta-catalog-feed.ts >>"${LOG_DIR}/meta-catalog-feed-warm.log" 2>&1 && for FEED_HOST in www.tatildeyiz.com.tr www.tatilvillacisi.com www.balayivillacisi.com; do curl -fsS -m 180 -H "Host: \${FEED_HOST}" "http://127.0.0.1:3000/feeds/meta-catalog.xml" >/dev/null; done
 # tatil-villa cron — SQL + site dosyaları Google Drive yedek (her gece 04:30 Europe/Istanbul)
@@ -108,6 +110,7 @@ echo "  Belge kontrol: her gün 07:15'te tetiklenir."
 echo "  Fatura/ödeme : her gün 08:55'te Excel maili gider (kayıt yoksa da bilgilendirme)."
 echo "  BTRANS 538 : her ayın 1'i 09:10 Europe/Istanbul'da önceki ay XML maili (info@)."
 echo "  IndexNow  : her gün 06:20'de Bing/Yandex'e sitemap URL'leri bildirilir."
+echo "  SEO+GEO   : her pazartesi 07:00'de dört site taranır, rapor tuncer@ adresine gider."
 echo "  Meta feed  : saat :45'te önbellek yenilenir."
 echo "  GDrive yedek: her gece 04:30 (SQL + dosyalar ayrı)."
 echo "  Güvenlik   : her pazar 03:00'te kontrol raporu maili (info@)."
