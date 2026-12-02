@@ -267,6 +267,7 @@ export type RenderNarratedVideoOptions = {
   frames: Buffer[];
   voiceBuffers: Buffer[];
   talkClipPaths?: Array<string | null>;
+  captionBuffers?: Array<Buffer | null>;
   minDurations: number[];
   width: number;
   height: number;
@@ -327,6 +328,11 @@ export async function renderNarratedVideo(
       await writeFile(slidePath, options.frames[i]!);
       const frames = Math.max(1, Math.round(durations[i]! * fps));
       const talkPath = options.talkClipPaths?.[i] ?? null;
+      const captionBuffer = options.captionBuffers?.[i] ?? null;
+      const captionPath = captionBuffer
+        ? path.join(workDir, `caption-${i}.png`)
+        : null;
+      if (captionBuffer && captionPath) await writeFile(captionPath, captionBuffer);
       const waterMask = path.join(workDir, `water-${i}.png`);
       const plantMask = path.join(workDir, `plant-${i}.png`);
       await runFfmpeg([
@@ -365,13 +371,25 @@ export async function renderNarratedVideo(
         ...maps.flatMap((map) => ["-f", "lavfi", "-i", map]),
       ];
       let mapLabel = "[bg]";
+      let inputIndex = 7;
+      const portrait = options.height > options.width;
       if (talkPath) {
-        const portrait = options.height > options.width;
-        const hostH = portrait ? 1240 : 820;
-        const hostX = portrait ? 36 : 48;
-        const hostY = portrait ? "main_h-overlay_h-200" : "main_h-overlay_h-80";
-        filter += `;[7:v]fps=${fps},scale=-2:${hostH},format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto,format=yuv420p[v]`;
+        const hostH = portrait
+          ? Math.round(options.height * 0.74)
+          : Math.round(options.height * 0.88);
+        const hostX = portrait ? 0 : 24;
+        const hostY = "main_h-overlay_h";
+        filter += `;[${inputIndex}:v]fps=${fps},scale=-2:${hostH}:flags=lanczos,format=yuva420p[fg];[bg][fg]overlay=x=${hostX}:y='${hostY}':eof_action=repeat:format=auto[host]`;
         ffmpegArgs.push("-c:v", "libvpx-vp9", "-i", talkPath);
+        mapLabel = "[host]";
+        inputIndex += 1;
+      }
+      if (captionPath) {
+        filter += `;[${inputIndex}:v]format=rgba[cap];${mapLabel}[cap]overlay=0:0:format=auto,format=yuv420p[v]`;
+        ffmpegArgs.push("-loop", "1", "-i", captionPath);
+        mapLabel = "[v]";
+      } else if (mapLabel === "[host]") {
+        filter += `;[host]format=yuv420p[v]`;
         mapLabel = "[v]";
       }
       ffmpegArgs.push(

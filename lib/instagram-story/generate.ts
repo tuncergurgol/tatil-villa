@@ -3,7 +3,10 @@ import {
   composeInstagramStoryFrame,
 } from "@/lib/instagram-story/compose";
 import { resolveInstagramStorySite } from "@/lib/instagram-story/sites";
-import { composeNarrationFrame } from "@/lib/instagram-story/reel-frame";
+import {
+  composeNarrationCaption,
+  composeNarrationFrame,
+} from "@/lib/instagram-story/reel-frame";
 import {
   buildNarrationScenes,
   type NarrationFormat,
@@ -226,7 +229,10 @@ export async function generateInstagramStoryVideoBuffer(
 }
 
 export async function generateHostNarratedVideoBuffer(
-  input: GenerateInstagramStoryInput & { narration: NarrationFormat }
+  input: GenerateInstagramStoryInput & {
+    narration: NarrationFormat;
+    sceneImageUrls?: string[];
+  }
 ): Promise<{ fileName: string; buffer: Buffer; villaName: string }> {
   if ((input.mode ?? "villa") !== "villa") {
     throw new Error("Host anlatımı yalnız tesis seçilince üretilir");
@@ -267,17 +273,28 @@ export async function generateHostNarratedVideoBuffer(
   const logoBuffer = logoUrl ? await readPublicAssetBuffer(logoUrl) : null;
 
   const frames: Buffer[] = [];
+  const captions: Buffer[] = [];
   const voiceBuffers: Buffer[] = [];
   const talkClipPaths: Array<string | null> = [];
   for (let i = 0; i < scenes.length; i += 1) {
     const scene = scenes[i]!;
-    const photoUrl = imageUrls[i % imageUrls.length]!;
+    const chosen = input.sceneImageUrls?.[i]?.trim();
+    const photoUrl =
+      chosen && allowed.has(chosen) ? chosen : imageUrls[i % imageUrls.length]!;
     const photoBuffer = await readPublicAssetBuffer(photoUrl);
     if (!photoBuffer) throw new Error(`Görsel okunamadı: ${photoUrl}`);
     frames.push(
       await composeNarrationFrame({
         photoBuffer,
         logoBuffer,
+        villaName: source.name,
+        overlay: scene.overlay,
+        width,
+        height,
+      })
+    );
+    captions.push(
+      await composeNarrationCaption({
         villaName: source.name,
         overlay: scene.overlay,
         width,
@@ -292,6 +309,7 @@ export async function generateHostNarratedVideoBuffer(
     frames,
     voiceBuffers,
     talkClipPaths,
+    captionBuffers: captions,
     minDurations: scenes.map((scene) => scene.minSeconds),
     width,
     height,

@@ -38,6 +38,7 @@ const bodySchema = z
     musicKey: z.string().max(40).optional(),
     narration: z.enum(["reel", "promo"]).optional(),
     canvas: z.enum(["1080x1920", "1920x1080", "1920x1920"]).optional(),
+    sceneImageUrls: z.array(z.string()).max(12).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.mode === "villa" && !value.villaId) {
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest) {
     musicKey: form.get("musicKey") || undefined,
     narration: form.get("narration") || undefined,
     canvas: form.get("canvas") || undefined,
+    sceneImageUrls: parseImageUrls(form.get("sceneImageUrls")),
   });
 
   if (!parsed.success) {
@@ -165,6 +167,7 @@ export async function POST(request: NextRequest) {
           ? await generateHostNarratedVideoBuffer({
               ...shared,
               narration,
+              sceneImageUrls: parsed.data.sceneImageUrls,
             })
           : await generateInstagramStoryVideoBuffer(shared);
         finishStoryVideoJob(jobId, result.buffer, result.fileName);

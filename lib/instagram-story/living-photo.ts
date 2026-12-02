@@ -57,7 +57,8 @@ function grayWave(
   fps: number,
   expression: string
 ): string {
-  return `color=c=gray:s=${width}x${height}:r=${fps},format=gray,geq=lum='${expression}'`;
+  const safe = expression.replaceAll(",", "\\,");
+  return `color=c=gray:s=${width}x${height}:r=${fps},format=gray,geq=lum='${safe}'`;
 }
 
 export function livingPhotoMaps(width: number, height: number, fps: number): string[] {
@@ -71,15 +72,31 @@ export function livingPhotoMaps(width: number, height: number, fps: number): str
   const yCross = (18 / scale).toFixed(3);
   const ySway = (34 / scale).toFixed(3);
   const xSway = (42 / scale).toFixed(3);
+  const gate = `min(1,max(0,(X/${mapW}-0.8)/0.12))`;
   return [
     grayWave(
       mapW,
       mapH,
       fps,
-      `128+2*sin(Y/${yRipple}+N/${waterSpeed.toFixed(2)})+0.8*sin(X/${xRipple}+N/${(waterSpeed * 1.4).toFixed(2)})`
+      `128+(1.2*sin(Y/${yRipple}+N/${waterSpeed.toFixed(2)})+0.4*sin(X/${xRipple}+N/${(waterSpeed * 1.4).toFixed(2)}))*(${gate})`
     ),
-    grayWave(mapW, mapH, fps, `128+1.2*sin(X/${yCross}+N/${(waterSpeed * 1.15).toFixed(2)})`),
-    grayWave(mapW, mapH, fps, `128+1*sin(Y/${ySway}+N/${swaySpeed.toFixed(2)})`),
-    grayWave(mapW, mapH, fps, `128+0.6*sin(X/${xSway}+N/${(swaySpeed * 1.2).toFixed(2)})`),
+    grayWave(
+      mapW,
+      mapH,
+      fps,
+      `128+(0.7*sin(X/${yCross}+N/${(waterSpeed * 1.15).toFixed(2)}))*(${gate})`
+    ),
+    grayWave(
+      mapW,
+      mapH,
+      fps,
+      `128+(0.6*sin(Y/${ySway}+N/${swaySpeed.toFixed(2)}))*(${gate})`
+    ),
+    grayWave(
+      mapW,
+      mapH,
+      fps,
+      `128+(0.35*sin(X/${xSway}+N/${(swaySpeed * 1.2).toFixed(2)}))*(${gate})`
+    ),
   ];
 }

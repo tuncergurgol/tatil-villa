@@ -4,6 +4,8 @@ export type NarrationScene = {
   overlay: string;
   speech: string;
   minSeconds: number;
+  /** Bu cümle hangi fotoğrafla eşlensin. Örn. Jakuzi. */
+  photoHint?: string;
 };
 
 function normalizeName(value: string): string {
@@ -24,18 +26,21 @@ function bungalovMasalReel(): NarrationScene[] {
     {
       minSeconds: 4,
       overlay: "Fethiye'de saklı bir masal",
+      photoHint: "Dış görünüş",
       speech:
         "Fethiye'de hem doğanın içinde hem merkeze bu kadar yakın kaç yer var?",
     },
     {
       minSeconds: 7,
       overlay: "Tam korunaklı özel havuz",
+      photoHint: "Havuz",
       speech:
         "Bungalov Masal, gözlerden uzak sakin bir kaçamak arayanlar için tasarlanmış.",
     },
     {
       minSeconds: 7,
       overlay: "2 kişilik · Jakuzili · 1+1",
+      photoHint: "Jakuzi",
       speech:
         "İki kişilik kapasitesi, jakuzisi ve huzurlu ortamıyla özellikle çiftler ve balayı için birebir.",
     },
@@ -65,6 +70,7 @@ function bungalovMasalPromo(): NarrationScene[] {
     {
       minSeconds: 14,
       overlay: "Korunaklı özel havuz ve jakuzi",
+      photoHint: "Jakuzi",
       speech:
         "Bir artı bir planı ve iki kişilik kapasitesiyle mahremiyeti ön planda tutan bungalovda, korunaklı özel havuz ve jakuzi günün her saatinde keyifli anlar sunuyor. İster sabah kahveni bahçede iç, ister akşam jakuzide günün yorgunluğunu bırak.",
     },

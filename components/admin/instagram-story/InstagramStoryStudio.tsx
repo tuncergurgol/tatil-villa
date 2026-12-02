@@ -155,6 +155,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
   const [canvasSize, setCanvasSize] = useState<CanvasSize>("1080x1920");
   const [characterId, setCharacterId] = useState<"host-a" | "none">("host-a");
   const [speechReady, setSpeechReady] = useState(false);
+  const [scenePhotoUrls, setScenePhotoUrls] = useState<string[]>([]);
   const [slides, setSlides] = useState<InstagramStorySlideResult[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoName, setVideoName] = useState("");
@@ -273,6 +274,7 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     setSlides([]);
     clearVideo();
     setSpeechReady(false);
+    setScenePhotoUrls([]);
     setError(null);
   }
 
@@ -338,6 +340,8 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     setMeta(next.defaultMeta);
     setLocation(next.location);
     setCtaLabel(selectedSite.ctaLabel);
+    setSpeechReady(false);
+    setScenePhotoUrls([]);
   }
 
   function selectHit(hit: InstagramStorySearchHit) {
@@ -449,8 +453,34 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
     return canvas === "1920x1080" ? "promo" : "reel";
   }
 
+  function narrationScenes() {
+    if (!source || source.mode !== "villa") return [];
+    return buildNarrationScenes({
+      format: narrationForCanvas(canvasSize),
+      name: source.name,
+      location: location || source.location,
+      guests: source.guests,
+      bedrooms: source.bedrooms,
+    });
+  }
+
+  function scenePhotoAt(index: number): string {
+    const current = scenePhotoUrls[index];
+    if (current && selectedImages.includes(current)) return current;
+    if (selectedImages.length === 0) return "";
+    return selectedImages[index % selectedImages.length] ?? "";
+  }
+
   function handlePrepareSpeech() {
     if (!source || source.mode !== "villa" || characterId !== "host-a") return;
+    const scenes = narrationScenes();
+    setScenePhotoUrls(
+      scenes.map((_, index) =>
+        selectedImages.length === 0
+          ? ""
+          : (selectedImages[index % selectedImages.length] ?? "")
+      )
+    );
     setSpeechReady(true);
   }
 
@@ -487,7 +517,15 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
       form.set("secondsPerSlide", String(secondsPerSlide));
       form.set("musicVolume", String(musicVolume));
       form.set("canvas", canvasSize);
-      if (narration) form.set("narration", narration);
+      if (narration) {
+        form.set("narration", narration);
+        if (speechReady) {
+          form.set(
+            "sceneImageUrls",
+            JSON.stringify(narrationScenes().map((_, index) => scenePhotoAt(index)))
+          );
+        }
+      }
       if (musicFile) form.set("music", musicFile);
       else if (narration && musicKey) form.set("musicKey", musicKey);
 
@@ -1133,24 +1171,50 @@ export default function InstagramStoryStudio({ sites, regions }: Props) {
                     ? " Reels ölçüsünde arka plansız, kendi sesiyle konuşur; dudak hareketi sese uyar."
                     : " Anlatım canlı bir kadın sesiyle okunur."}
                 </p>
-                <ol className="mt-3 space-y-2">
-                  {buildNarrationScenes({
-                    format: narrationForCanvas(canvasSize),
-                    name: source.name,
-                    location: location || source.location,
-                    guests: source.guests,
-                    bedrooms: source.bedrooms,
-                  }).map((scene) => (
-                    <li key={scene.speech}>
+                <ol className="mt-3 space-y-3">
+                  {narrationScenes().map((scene, index) => (
+                    <li key={scene.speech} className="rounded-lg bg-white p-3">
                       <span className="font-semibold text-gray-900">
                         {scene.overlay}
                       </span>
                       <span className="mt-0.5 block text-gray-600">
                         {scene.speech}
                       </span>
+                      <label className="mt-2 flex items-center gap-2 text-xs text-gray-600">
+                        <span className="shrink-0 font-medium text-gray-800">
+                          {scene.photoHint
+                            ? `Fotoğraf · ${scene.photoHint}`
+                            : "Fotoğraf"}
+                        </span>
+                        <select
+                          value={scenePhotoAt(index)}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setScenePhotoUrls((current) => {
+                              const next = narrationScenes().map((_, item) =>
+                                current[item] && selectedImages.includes(current[item])
+                                  ? current[item]
+                                  : scenePhotoAt(item)
+                              );
+                              next[index] = value;
+                              return next;
+                            });
+                          }}
+                          className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2 py-1.5"
+                        >
+                          {selectedImages.map((url, order) => (
+                            <option key={url} value={url}>
+                              Galeri {order + 1}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </li>
                   ))}
                 </ol>
+                <p className="mt-2 text-xs text-gray-500">
+                  Jakuzi cümlesinde jakuzili kareyi, havuz cümlesinde havuz karesini seçin.
+                </p>
               </div>
             ) : null}
 
