@@ -67,6 +67,18 @@ export function isConversationGreeting(text: string) {
   return GREETINGS.has(foldGreeting(text));
 }
 
+export const POOL_HEATING_INCLUDED_REPLY =
+  "Havuz Isıtma Bedeli Toplam Tutarın içine dahildir";
+
+/** "Isıtma havuz fiyatı dahil mi" mevcut aramayı bozmadan yanıtlanır. */
+export function isPoolHeatingIncludedQuestion(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded.includes("dahil")) return false;
+  if (!/(isitma|isitmali)/.test(folded)) return false;
+  if (!/(fiyat|ucret|bedel)/.test(folded)) return false;
+  return folded.includes("havuz");
+}
+
 const SKIP_WORDS = new Set([
   "evet",
   "hayır",
@@ -2734,6 +2746,15 @@ export function processFlowStep(
     const nextState = restartedConversationState(state);
     const nextStep = resolveFlowStep(nextState);
     return finishTurn(buildFlowReply(nextStep, nextState), nextState, false);
+  }
+
+  if (isPoolHeatingIncludedQuestion(userText)) {
+    return {
+      handled: true,
+      reply: POOL_HEATING_INCLUDED_REPLY,
+      state,
+      readyToSearch: false,
+    };
   }
 
   const pendingReply = takeConfirmReply(userText, state);
