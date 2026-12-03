@@ -73,6 +73,89 @@ type RecipientPreview = {
   tagLabels: string[];
 };
 
+function TagMultiSelect({
+  label,
+  tags,
+  selectedIds,
+  blockedIds,
+  onChange,
+}: {
+  label: string;
+  tags: { id: string; name: string }[];
+  selectedIds: string[];
+  blockedIds: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function close(event: MouseEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const selectedNames = tags
+    .filter((tag) => selectedIds.includes(tag.id))
+    .map((tag) => tag.name);
+
+  function toggle(id: string) {
+    if (blockedIds.includes(id)) return;
+    onChange(
+      selectedIds.includes(id)
+        ? selectedIds.filter((item) => item !== id)
+        : [...selectedIds, id]
+    );
+  }
+
+  return (
+    <div ref={rootRef} className="relative text-sm">
+      <span className="mb-1 block font-medium text-gray-700">{label}</span>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-left"
+      >
+        <span className={`truncate ${selectedNames.length === 0 ? "text-gray-400" : "text-gray-900"}`}>
+          {selectedNames.length === 0 ? "Etiket seçin" : selectedNames.join(", ")}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      {open ? (
+        <div className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg">
+          {tags.map((tag) => {
+            const blocked = blockedIds.includes(tag.id);
+            return (
+              <label
+                key={tag.id}
+                className={`flex items-center gap-2 px-3 py-2 ${
+                  blocked ? "cursor-not-allowed text-gray-300" : "cursor-pointer hover:bg-gray-50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(tag.id)}
+                  disabled={blocked}
+                  onChange={() => toggle(tag.id)}
+                />
+                <span>{tag.name}</span>
+              </label>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementProps) {
   const router = useRouter();
   const [templates, setTemplates] = useState(data.templates);
@@ -856,8 +939,11 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
         <h2 className="font-semibold text-gray-900">Gönderim Listesi</h2>
         <p className="mt-1 text-sm text-gray-500">
-          Hazırlanan mesaj bu listedeki sırayla gider. Dahil boşsa tüm telefonlu müşteriler alınır;
-          hariç tutulan etiketler listeden düşer. KARA LİSTE etiketi olanlar listeye girmez.
+          Önce dahil etiketlerdeki müşterilerin tamamı listeye alınır. Birden fazla dahil
+          etiket seçilirse, bunlardan herhangi birine sahip olan herkes girer. Hariç etiket
+          seçilince o etikete sahip olanlar listeden çıkar. Örneğin 2025 dahil, 2026 hariç
+          ise önce 2025 müşterilerinin tamamı eklenir, ardından 2026 etiketi olanlar düşer.
+          Dahil boşsa tüm telefonlu müşteriler alınır. KARA LİSTE etiketi olanlar girmez.
         </p>
         <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
@@ -911,44 +997,20 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           )}
         </div>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-gray-700">Dahil olan etiketler</span>
-            <select
-              multiple
-              value={tagFilterIds}
-              onChange={(event) =>
-                chooseIncludedTags(
-                  Array.from(event.target.selectedOptions, (option) => option.value)
-                )
-              }
-              className="h-36 w-full rounded-xl border border-gray-200 px-3 py-2"
-            >
-              {data.tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-gray-700">Hariç olan etiketler</span>
-            <select
-              multiple
-              value={tagExcludeIds}
-              onChange={(event) =>
-                chooseExcludedTags(
-                  Array.from(event.target.selectedOptions, (option) => option.value)
-                )
-              }
-              className="h-36 w-full rounded-xl border border-gray-200 px-3 py-2"
-            >
-              {data.tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <TagMultiSelect
+            label="Dahil olan etiketler"
+            tags={data.tags}
+            selectedIds={tagFilterIds}
+            blockedIds={tagExcludeIds}
+            onChange={chooseIncludedTags}
+          />
+          <TagMultiSelect
+            label="Hariç olan etiketler"
+            tags={data.tags}
+            selectedIds={tagExcludeIds}
+            blockedIds={tagFilterIds}
+            onChange={chooseExcludedTags}
+          />
         </div>
         <div className="mt-3 rounded-xl border border-gray-200">
           <button
