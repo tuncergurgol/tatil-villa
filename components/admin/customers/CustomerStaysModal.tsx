@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   getCustomerStayBookingsAction,
   type CustomerStayBookingRow,
@@ -78,7 +79,15 @@ export default function CustomerStaysModal({
                       className="border-t border-gray-100 odd:bg-white even:bg-gray-50/50"
                     >
                       <td className="px-4 py-3 font-medium text-gray-900">
-                        {stay.reservationNo}
+                        <Link
+                          href={`/admin/rezervasyonlar/${stay.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-blue-600 hover:underline"
+                          title="Rezervasyonu yeni sekmede aç"
+                        >
+                          {stay.reservationNo}
+                        </Link>
                       </td>
                       <td className="px-4 py-3 text-gray-800">{stay.villaName}</td>
                       <td className="px-4 py-3 text-gray-700">
