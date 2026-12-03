@@ -192,6 +192,25 @@ export async function lookupCustomerByPhoneAction(phone: string) {
   return lookupCustomerByPhone(phone);
 }
 
+export async function searchCustomersAction(input: {
+  search?: string;
+  status?: "all" | "active" | "passive";
+  loyalty?: "all" | "none" | "BRONZE" | "SILVER" | "GOLD" | "PLATINUM";
+  name?: string;
+  phone?: string;
+  email?: string;
+  channelId?: string;
+  tagId?: string;
+  date?: string;
+  columnStatus?: "" | "active" | "passive" | "blacklist";
+  page?: number;
+  pageSize?: number;
+}) {
+  await requireAdmin();
+  const { searchCustomerList } = await import("@/lib/queries/customers");
+  return searchCustomerList(input);
+}
+
 export type CustomerStayBookingRow = {
   id: string;
   reservationNo: string;

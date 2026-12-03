@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { LoyaltyTier } from "@prisma/client";
 import {
   AdminTablePaginationBar,
@@ -15,12 +14,11 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { deleteCustomer } from "@/app/actions/admin/customers";
+import { deleteCustomer, searchCustomersAction } from "@/app/actions/admin/customers";
 import CustomerFormModal from "@/components/admin/customers/CustomerFormModal";
 import CustomerStaysModal from "@/components/admin/customers/CustomerStaysModal";
 import type { CustomerListItem } from "@/lib/queries/customers";
-import { formatStoredTurkishPhoneDisplay, includesPhoneSearch } from "@/lib/phone-utils";
-import { includesSearchText } from "@/lib/search-text";
+import { formatStoredTurkishPhoneDisplay } from "@/lib/phone-utils";
 import {
   LOYALTY_TIER_META,
   LOYALTY_TIER_ORDER,
@@ -37,7 +35,10 @@ type ContactChannelOption = {
 
 interface CustomerManagementProps {
   customers: CustomerListItem[];
+  total: number;
   contactChannels: ContactChannelOption[];
+  filterChannels: ContactChannelOption[];
+  filterTags: ContactChannelOption[];
 }
 
 const LOYALTY_FILTER_OPTIONS: { value: LoyaltyFilter; label: string }[] = [
@@ -148,9 +149,13 @@ async function downloadCustomerExcel(
 
 export default function CustomerManagement({
   customers,
+  total,
   contactChannels,
+  filterChannels,
+  filterTags,
 }: CustomerManagementProps) {
-  const router = useRouter();
+  const [rows, setRows] = useState(customers);
+  const [totalCount, setTotalCount] = useState(total);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [loyaltyFilter, setLoyaltyFilter] = useState<LoyaltyFilter>("all");
@@ -174,22 +179,60 @@ export default function CustomerManagement({
   const [deletingCustomerId, setDeletingCustomerId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isExporting, startExportTransition] = useTransition();
-
-  const channelOptions = useMemo(
-    () =>
-      [
-        ...new Set(
-          customers
-            .map((customer) => customer.contactChannel?.name?.trim() ?? "")
-            .filter(Boolean)
-        ),
-      ].sort((a, b) => a.localeCompare(b, "tr")),
-    [customers]
-  );
+  const [isSearching, startSearchTransition] = useTransition();
+  const skipFirstSearch = useRef(true);
 
   const columnFiltering = Boolean(
     colName || colPhone || colEmail || colChannel || colTag || colDate || colStatus
   );
+
+  const listQuery = {
+    search,
+    status: statusFilter,
+    loyalty: loyaltyFilter,
+    name: colName,
+    phone: colPhone,
+    email: colEmail,
+    channelId: colChannel,
+    tagId: colTag,
+    date: colDate,
+    columnStatus: colStatus,
+    page,
+    pageSize,
+  };
+
+  useEffect(() => {
+    if (skipFirstSearch.current) {
+      skipFirstSearch.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      startSearchTransition(async () => {
+        const result = await searchCustomersAction(listQuery);
+        const maxPage = Math.max(1, Math.ceil(result.total / pageSize));
+        if (page > maxPage) {
+          setPage(maxPage);
+          return;
+        }
+        setRows(result.customers);
+        setTotalCount(result.total);
+      });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [
+    colChannel,
+    colDate,
+    colEmail,
+    colName,
+    colPhone,
+    colStatus,
+    colTag,
+    loyaltyFilter,
+    page,
+    pageSize,
+    search,
+    statusFilter,
+  ]);
 
   function clearColumnFilters() {
     setColName("");
@@ -202,73 +245,11 @@ export default function CustomerManagement({
     setPage(1);
   }
 
-  const filteredCustomers = useMemo(() => {
-    return customers.filter((customer) => {
-      const matchesQuery =
-        includesSearchText(customer.fullName, search) ||
-        includesSearchText(customer.email, search) ||
-        includesSearchText(customer.phone, search) ||
-        includesPhoneSearch(customer.phone, search);
-
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && customer.active) ||
-        (statusFilter === "passive" && !customer.active);
-
-      const matchesLoyalty =
-        loyaltyFilter === "all" ||
-        (loyaltyFilter === "none"
-          ? isNonMemberCustomer(customer)
-          : !isNonMemberCustomer(customer) &&
-            customer.loyaltyTier === loyaltyFilter);
-
-      const onBlacklist =
-        customer.blacklisted ||
-        customer.tags.some((entry) => entry.tag.name === "KARA LİSTE");
-      const phoneText = `${customer.phone} ${formatStoredTurkishPhoneDisplay(customer.phone)}`;
-      const tagText = customer.tags.map((entry) => entry.tag.name).join(" ");
-      const dateText = `${formatAdminDateTime(customer.firstContactAt ?? customer.createdAt)} ${formatAdminDate(customer.updatedAt)}`;
-      const matchesColumnStatus =
-        colStatus === "" ||
-        (colStatus === "active" && customer.active) ||
-        (colStatus === "passive" && !customer.active) ||
-        (colStatus === "blacklist" && onBlacklist);
-
-      return (
-        matchesQuery &&
-        matchesStatus &&
-        matchesLoyalty &&
-        includesSearchText(customer.fullName, colName) &&
-        (includesSearchText(phoneText, colPhone) ||
-          includesPhoneSearch(customer.phone, colPhone)) &&
-        includesSearchText(customer.email ?? "", colEmail) &&
-        (!colChannel || customer.contactChannel?.name === colChannel) &&
-        includesSearchText(tagText, colTag) &&
-        includesSearchText(dateText, colDate) &&
-        matchesColumnStatus
-      );
-    });
-  }, [
-    colChannel,
-    colDate,
-    colEmail,
-    colName,
-    colPhone,
-    colStatus,
-    colTag,
-    customers,
-    loyaltyFilter,
-    search,
-    statusFilter,
-  ]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / pageSize));
-  const currentPage = Math.min(page, totalPages);
-
-  const visibleCustomers = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredCustomers.slice(start, start + pageSize);
-  }, [currentPage, filteredCustomers, pageSize]);
+  async function reloadList() {
+    const result = await searchCustomersAction(listQuery);
+    setRows(result.customers);
+    setTotalCount(result.total);
+  }
 
   function handleDeleteCustomer(customer: CustomerListItem) {
     if (
@@ -293,21 +274,26 @@ export default function CustomerManagement({
       if (editingCustomer?.id === customer.id) {
         setEditingCustomer(null);
       }
-      router.refresh();
+      await reloadList();
     });
   }
 
   function handleExportExcel() {
-    if (filteredCustomers.length === 0) {
+    if (totalCount === 0) {
       window.alert("Filtreye uygun kayıt bulunamadı.");
       return;
     }
 
     startExportTransition(async () => {
       try {
+        const result = await searchCustomersAction({
+          ...listQuery,
+          page: 1,
+          pageSize: totalCount,
+        });
         const stamp = new Date().toISOString().slice(0, 10);
         await downloadCustomerExcel(
-          filteredCustomers,
+          result.customers,
           `musteri-listesi-${stamp}.xlsx`
         );
       } catch {
@@ -475,23 +461,29 @@ export default function CustomerManagement({
               className={columnInputClass}
             >
               <option value="">Tümü</option>
-              {channelOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {filterChannels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  {channel.name}
                 </option>
               ))}
             </select>
           </ColumnFilter>
           <ColumnFilter label="Etiketler">
-            <input
+            <select
               value={colTag}
               onChange={(event) => {
                 setColTag(event.target.value);
                 setPage(1);
               }}
-              placeholder="Etiket"
               className={columnInputClass}
-            />
+            >
+              <option value="">Tümü</option>
+              {filterTags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </select>
           </ColumnFilter>
           <ColumnFilter label="İlk Kayıt / Güncelleme">
             <input
@@ -533,15 +525,17 @@ export default function CustomerManagement({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {visibleCustomers.length > 0 ? (
-            visibleCustomers.map((customer, index) => (
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto ${isSearching ? "opacity-60" : ""}`}
+        >
+          {rows.length > 0 ? (
+            rows.map((customer, index) => (
               <div
                 key={customer.id}
                 className="grid gap-3 border-b border-gray-100 px-5 py-4 last:border-0 xl:grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_72px] xl:items-center xl:gap-3"
               >
                 <div className="text-sm font-semibold text-gray-500">
-                  {(currentPage - 1) * pageSize + index + 1}
+                  {(page - 1) * pageSize + index + 1}
                 </div>
 
                 <div>
@@ -684,15 +678,17 @@ export default function CustomerManagement({
             ))
           ) : (
             <div className="px-5 py-16 text-center text-sm text-gray-400">
-              Arama kriterlerine uygun müşteri bulunamadı.
+              {isSearching
+                ? "Müşteriler yükleniyor..."
+                : "Arama kriterlerine uygun müşteri bulunamadı."}
             </div>
           )}
         </div>
 
         <AdminTablePaginationBar
           page={page}
-          totalItems={filteredCustomers.length}
-          visibleCount={visibleCustomers.length}
+          totalItems={totalCount}
+          visibleCount={rows.length}
           pageSize={pageSize}
           onPageChange={setPage}
           onPageSizeChange={setPageSize}
@@ -702,14 +698,20 @@ export default function CustomerManagement({
       {createOpen ? (
         <CustomerFormModal
           contactChannels={contactChannels}
-          onClose={() => setCreateOpen(false)}
+          onClose={() => {
+            setCreateOpen(false);
+            void reloadList();
+          }}
         />
       ) : null}
       {editingCustomer ? (
         <CustomerFormModal
           customer={editingCustomer}
           contactChannels={contactChannels}
-          onClose={() => setEditingCustomer(null)}
+          onClose={() => {
+            setEditingCustomer(null);
+            void reloadList();
+          }}
         />
       ) : null}
       {staysCustomer ? (
