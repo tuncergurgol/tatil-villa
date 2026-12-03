@@ -26,9 +26,17 @@ function normalizeEmail(email?: string): string {
   return normalizeGuestEmail(email) ?? email.trim().toLowerCase();
 }
 
+/** Ad alanında 3 veya daha fazla noktadan oluşan yer tutucu (... / ......). */
+export function isDottedPlaceholderName(name: string) {
+  const trimmed = name.trim();
+  const dots = trimmed.replace(/[^.]/g, "").length;
+  if (dots < 3) return false;
+  return trimmed.replace(/[.\s]/g, "").length === 0;
+}
+
 function personNameScore(name: string) {
   const trimmed = name.trim();
-  if (trimmed.length < 2) return 0;
+  if (trimmed.length < 2 || isDottedPlaceholderName(trimmed)) return 0;
   const folded = trimmed.toLocaleLowerCase("tr-TR");
   if (folded === "misafir" || folded === "kara liste") return 0;
   const letters = trimmed.replace(/[\d\s+\-().]/g, "");
@@ -37,9 +45,10 @@ function personNameScore(name: string) {
 }
 
 export function chooseCustomerName(current: string, incoming: string) {
-  const next = incoming.trim();
-  if (personNameScore(next) > personNameScore(current)) return next;
-  return current.trim() || next;
+  const next = isDottedPlaceholderName(incoming) ? "" : incoming.trim();
+  const prev = isDottedPlaceholderName(current) ? "" : current.trim();
+  if (personNameScore(next) > personNameScore(prev)) return next;
+  return prev || next;
 }
 
 function phoneIdentity(phone: string) {
@@ -323,6 +332,17 @@ export async function movePhoneNamesToPhoneField() {
   return { seen: rows.length, moved, merged };
 }
 
+/** Noktadan oluşan müşteri adını siler. Telefon ve kayıt durur. */
+export async function clearDottedCustomerNames() {
+  const cleared = await prisma.$executeRaw`
+    UPDATE "Customer"
+    SET "fullName" = ''
+    WHERE length(regexp_replace("fullName", '[^.]', '', 'g')) >= 3
+      AND regexp_replace("fullName", '[.\\s]', '', 'g') = ''
+  `;
+  return { cleared: Number(cleared) };
+}
+
 /**
  * Telefon numarasına göre müşteri oluşturur veya mevcut kaydı günceller.
  * İlk ulaşım kanalı ve ilk kayıt zamanı yalnızca yeni kayıtta set edilir.
@@ -334,7 +354,8 @@ export async function upsertCustomerByPhone(
   const digits = normalizeTurkishPhoneDigits(input.phone);
   if (!phone || digits.length < 10) return null;
 
-  const fullName = input.fullName.trim() || "Misafir";
+  const trimmedName = input.fullName.trim();
+  const fullName = isDottedPlaceholderName(trimmedName) ? "" : trimmedName || "Misafir";
   const email = normalizeEmail(input.email);
   const firstContactAt = input.firstContactAt ?? new Date();
 
@@ -385,6 +406,7 @@ function isUsableConversationName(fullName: string) {
   const folded = trimmed.toLocaleLowerCase("tr-TR");
   if (GENERIC_CONVERSATION_NAMES.has(folded)) return false;
   if (/^\d[\d\s+()-]*$/.test(trimmed)) return false;
+  if (isDottedPlaceholderName(trimmed)) return false;
   return true;
 }
 
@@ -407,7 +429,7 @@ export async function ensureConversationCustomer(input: {
     if (existing && sameStoredPhone(existing.phone, phone)) {
       const nextName = fullName
         ? chooseCustomerName(existing.fullName, fullName)
-        : isPhoneNumberLabel(existing.fullName)
+        : isPhoneNumberLabel(existing.fullName) || isDottedPlaceholderName(existing.fullName)
           ? ""
           : existing.fullName;
       const updated = await prisma.customer.update({

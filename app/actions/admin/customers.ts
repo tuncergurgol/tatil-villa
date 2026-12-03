@@ -14,6 +14,7 @@ import { setCustomerBlacklist } from "@/lib/customer-blacklist";
 import {
   chooseCustomerName,
   findCustomerByPhone,
+  isDottedPlaceholderName,
   findCustomersByPhone,
   mergeCustomerGroup,
 } from "@/lib/customer-crm";
@@ -67,6 +68,7 @@ function toCustomerData(parsed: z.infer<typeof customerSchema>) {
     phone = phoneLabelToStored(fullName);
     fullName = "";
   }
+  if (isDottedPlaceholderName(fullName)) fullName = "";
   return {
     fullName,
     phone,
