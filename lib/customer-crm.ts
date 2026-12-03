@@ -24,17 +24,187 @@ function normalizeEmail(email?: string): string {
   return normalizeGuestEmail(email) ?? email.trim().toLowerCase();
 }
 
+function personNameScore(name: string) {
+  const trimmed = name.trim();
+  if (trimmed.length < 2) return 0;
+  const folded = trimmed.toLocaleLowerCase("tr-TR");
+  if (folded === "misafir" || folded === "kara liste") return 0;
+  const letters = trimmed.replace(/[\d\s+\-().]/g, "");
+  if (letters.length < 2) return 0;
+  return trimmed.split(/\s+/).filter(Boolean).length;
+}
+
+export function chooseCustomerName(current: string, incoming: string) {
+  const next = incoming.trim();
+  if (personNameScore(next) > personNameScore(current)) return next;
+  return current.trim() || next;
+}
+
+export async function findCustomersByPhone(phone: string) {
+  const digits = normalizeTurkishPhoneDigits(phone);
+  if (!digits || digits.length < 10) return [];
+  return customersSharingPhoneTail(digits);
+}
+
+async function customersSharingPhoneTail(digits: string) {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id
+    FROM "Customer"
+    WHERE right(regexp_replace("phone", '\\D', '', 'g'), 10) = ${digits}
+    ORDER BY "createdAt" ASC
+  `;
+  if (rows.length === 0) return [];
+  const found = await prisma.customer.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+  });
+  const order = new Map(rows.map((row, index) => [row.id, index]));
+  return found.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+async function keeperRank(customerId: string) {
+  const [bookings, tags, member] = await Promise.all([
+    prisma.booking.count({ where: { customerId } }),
+    prisma.customerTagOnCustomer.count({ where: { customerId } }),
+    prisma.memberAccount.count({ where: { customerId } }),
+  ]);
+  return member * 1_000_000 + bookings * 100 + tags;
+}
+
+async function mergeIntoKeeper(
+  keeper: {
+    id: string;
+    fullName: string;
+    phone: string;
+    email: string;
+    contactChannelId: string | null;
+    firstContactAt: Date | null;
+    active: boolean;
+    blacklisted: boolean;
+    createdAt: Date;
+  },
+  duplicate: {
+    id: string;
+    fullName: string;
+    phone: string;
+    email: string;
+    contactChannelId: string | null;
+    firstContactAt: Date | null;
+    active: boolean;
+    blacklisted: boolean;
+  }
+) {
+  const duplicateTags = await prisma.customerTagOnCustomer.findMany({
+    where: { customerId: duplicate.id },
+    select: { tagId: true },
+  });
+  const keeperMember = await prisma.memberAccount.findUnique({
+    where: { customerId: keeper.id },
+    select: { id: true },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.customer.update({
+      where: { id: keeper.id },
+      data: {
+        fullName: chooseCustomerName(keeper.fullName, duplicate.fullName),
+        phone: normalizeStoredTurkishPhone(keeper.phone || duplicate.phone),
+        email: keeper.email.trim() || duplicate.email.trim(),
+        contactChannelId: keeper.contactChannelId || duplicate.contactChannelId,
+        firstContactAt:
+          keeper.firstContactAt && duplicate.firstContactAt
+            ? keeper.firstContactAt < duplicate.firstContactAt
+              ? keeper.firstContactAt
+              : duplicate.firstContactAt
+            : keeper.firstContactAt ?? duplicate.firstContactAt,
+        active: keeper.active || duplicate.active,
+        blacklisted: keeper.blacklisted || duplicate.blacklisted,
+      },
+    });
+    await tx.booking.updateMany({
+      where: { customerId: duplicate.id },
+      data: { customerId: keeper.id },
+    });
+    await tx.bulkWhatsappOutboundMessage.updateMany({
+      where: { customerId: duplicate.id },
+      data: { customerId: keeper.id },
+    });
+    if (!keeperMember) {
+      await tx.memberAccount.updateMany({
+        where: { customerId: duplicate.id },
+        data: { customerId: keeper.id },
+      });
+    }
+    if (duplicateTags.length > 0) {
+      await tx.customerTagOnCustomer.createMany({
+        data: duplicateTags.map((tag) => ({ customerId: keeper.id, tagId: tag.tagId })),
+        skipDuplicates: true,
+      });
+    }
+    await tx.customer.delete({ where: { id: duplicate.id } });
+  });
+}
+
+type MergeableCustomer = {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  contactChannelId: string | null;
+  firstContactAt: Date | null;
+  active: boolean;
+  blacklisted: boolean;
+  createdAt: Date;
+};
+
+/** Aynı telefonun kopyalarını en dolu kayıtta birleştirir. */
+export async function mergeCustomerGroup(customers: MergeableCustomer[]) {
+  if (customers.length === 0) return null;
+  if (customers.length === 1) return customers[0] ?? null;
+
+  const ranked = await Promise.all(
+    customers.map(async (customer) => ({
+      customer,
+      rank: await keeperRank(customer.id),
+    }))
+  );
+  ranked.sort(
+    (a, b) => b.rank - a.rank || a.customer.createdAt.getTime() - b.customer.createdAt.getTime()
+  );
+  let keeper = ranked[0]!.customer;
+  for (const item of ranked.slice(1)) {
+    await mergeIntoKeeper(keeper, item.customer);
+    const fresh = await prisma.customer.findUnique({ where: { id: keeper.id } });
+    if (fresh) keeper = fresh;
+  }
+  return keeper;
+}
+
 export async function findCustomerByPhone(phone: string) {
-  const stored = normalizeStoredTurkishPhone(phone);
   const digits = normalizeTurkishPhoneDigits(phone);
   if (!digits || digits.length < 10) return null;
 
-  return prisma.customer.findFirst({
-    where: {
-      OR: [{ phone: stored }, { phone: { endsWith: digits } }],
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const matches = await customersSharingPhoneTail(digits);
+  if (matches.length === 0) return null;
+  if (matches.length === 1) return matches[0] ?? null;
+  return mergeCustomerGroup(matches);
+}
+
+export async function mergeAllDuplicateCustomers() {
+  const rows = await prisma.$queryRaw<Array<{ tail: string }>>`
+    SELECT right(regexp_replace("phone", '\\D', '', 'g'), 10) AS tail
+    FROM "Customer"
+    WHERE length(regexp_replace("phone", '\\D', '', 'g')) >= 10
+    GROUP BY 1
+    HAVING count(*) > 1
+  `;
+  let removed = 0;
+  for (const row of rows) {
+    const matches = await customersSharingPhoneTail(row.tail);
+    if (matches.length < 2) continue;
+    await mergeCustomerGroup(matches);
+    removed += matches.length - 1;
+  }
+  return { groups: rows.length, removed };
 }
 
 /**
@@ -58,9 +228,10 @@ export async function upsertCustomerByPhone(
     const updated = await prisma.customer.update({
       where: { id: existing.id },
       data: {
-        fullName: fullName || existing.fullName,
+        fullName: chooseCustomerName(existing.fullName, fullName),
         phone: phone || existing.phone,
         email: email || existing.email,
+        contactChannelId: existing.contactChannelId || input.contactChannelId,
         active: true,
       },
     });

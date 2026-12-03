@@ -7,6 +7,12 @@ import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { normalizeStoredTurkishPhone } from "@/lib/phone-utils";
 import { setCustomerBlacklist } from "@/lib/customer-blacklist";
+import {
+  chooseCustomerName,
+  findCustomerByPhone,
+  findCustomersByPhone,
+  mergeCustomerGroup,
+} from "@/lib/customer-crm";
 
 export type CustomerActionState = {
   success?: boolean;
@@ -56,7 +62,6 @@ function toCustomerData(parsed: z.infer<typeof customerSchema>) {
     phone: normalizeStoredTurkishPhone(parsed.phone),
     email: parsed.email.trim(),
     contactChannelId: parsed.contactChannelId || null,
-    firstContactAt: new Date(),
     active: parsed.active,
   };
 }
@@ -77,8 +82,26 @@ export async function createCustomer(
   }
 
   try {
+    const fields = toCustomerData(parsed.data);
+    const existing = fields.phone ? await findCustomerByPhone(fields.phone) : null;
+    if (existing) {
+      await prisma.customer.update({
+        where: { id: existing.id },
+        data: {
+          fullName: chooseCustomerName(existing.fullName, fields.fullName),
+          phone: fields.phone || existing.phone,
+          email: fields.email.trim() || existing.email,
+          contactChannelId: fields.contactChannelId || existing.contactChannelId,
+          active: fields.active,
+        },
+      });
+      await setCustomerBlacklist(existing.id, parsed.data.blacklisted);
+      revalidateCustomerPaths();
+      return { success: true, id: existing.id };
+    }
+
     const created = await prisma.customer.create({
-      data: toCustomerData(parsed.data),
+      data: { ...fields, firstContactAt: new Date() },
     });
     await setCustomerBlacklist(created.id, parsed.data.blacklisted);
     revalidateCustomerPaths();
@@ -103,11 +126,34 @@ export async function updateCustomer(
   }
 
   try {
+    const fields = toCustomerData(parsed.data);
+    const current = await prisma.customer.findUnique({ where: { id } });
+    if (!current) return { error: "Müşteri bulunamadı" };
+
+    const matches = fields.phone ? await findCustomersByPhone(fields.phone) : [];
+    const alreadySamePhone = matches.some((item) => item.id === id);
+    if (matches.length > 0 && !alreadySamePhone) {
+      return {
+        error: "Bu telefon numarası başka bir müşteride kayıtlı. O kaydı açıp güncelleyin.",
+      };
+    }
+    const survivor = matches.length > 1 ? await mergeCustomerGroup(matches) : current;
+    if (!survivor) return { error: "Müşteri bulunamadı" };
+
+    const editingSurvivor = survivor.id === id;
     await prisma.customer.update({
-      where: { id },
-      data: toCustomerData(parsed.data),
+      where: { id: survivor.id },
+      data: editingSurvivor
+        ? fields
+        : {
+            fullName: chooseCustomerName(survivor.fullName, fields.fullName),
+            phone: fields.phone || survivor.phone,
+            email: fields.email.trim() || survivor.email,
+            contactChannelId: fields.contactChannelId || survivor.contactChannelId,
+            active: fields.active,
+          },
     });
-    await setCustomerBlacklist(id, parsed.data.blacklisted);
+    await setCustomerBlacklist(survivor.id, parsed.data.blacklisted);
     revalidateCustomerPaths();
     return { success: true };
   } catch {
