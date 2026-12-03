@@ -32,15 +32,44 @@ export function formatTurkishPhoneDisplay(value: string): string {
 export function normalizeStoredTurkishPhone(phone: string): string {
   const trimmed = phone.trim();
   if (!trimmed) return "";
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return "";
   const parsed = parseStoredPhone(trimmed);
+  const unknownInternational =
+    trimmed.startsWith("+") &&
+    parsed.country.iso === "TR" &&
+    !digits.startsWith("90");
+  if (unknownInternational) return `+${digits}`;
   return buildE164Phone(parsed.country, parsed.national);
+}
+
+/** Ad soyad alanına yazılmış telefon. Harf içeren gerçek isim değildir. */
+export function isPhoneNumberLabel(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const digits = trimmed.replace(/\D/g, "");
+  const letters = trimmed.replace(/[\d\s+\-().]/g, "");
+  return digits.length >= 8 && letters.length < 2;
+}
+
+/** Ad soyadındaki numarayı kayıtlı telefon biçimine çevirir. İsimse "". */
+export function phoneLabelToStored(value: string): string {
+  if (!isPhoneNumberLabel(value)) return "";
+  return normalizeStoredTurkishPhone(value);
 }
 
 export function formatStoredTurkishPhoneDisplay(phone: string): string {
   if (!phone.trim()) return "-";
 
+  const digits = phone.replace(/\D/g, "");
   const parsed = parseStoredPhone(phone);
-  if (!parsed.national) return phone.trim();
+  if (!parsed.national && !digits) return phone.trim();
+
+  const unknownInternational =
+    phone.trim().startsWith("+") &&
+    parsed.country.iso === "TR" &&
+    !digits.startsWith("90");
+  if (unknownInternational) return `+${digits}`;
 
   if (parsed.country.iso === "TR" && parsed.national.length === 10) {
     const d = parsed.national;

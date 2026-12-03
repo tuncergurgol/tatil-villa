@@ -5,7 +5,11 @@ import { z } from "zod";
 import { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { normalizeStoredTurkishPhone } from "@/lib/phone-utils";
+import {
+  isPhoneNumberLabel,
+  normalizeStoredTurkishPhone,
+  phoneLabelToStored,
+} from "@/lib/phone-utils";
 import { setCustomerBlacklist } from "@/lib/customer-blacklist";
 import {
   chooseCustomerName,
@@ -30,7 +34,7 @@ const optionalEmail = z
   );
 
 const customerSchema = z.object({
-  fullName: z.string().trim().min(1, "Ad soyad gerekli"),
+  fullName: z.string().trim(),
   phone: z.string().optional().default(""),
   email: optionalEmail,
   contactChannelId: z.string().optional().default(""),
@@ -57,9 +61,15 @@ function parseCustomerForm(formData: FormData) {
 }
 
 function toCustomerData(parsed: z.infer<typeof customerSchema>) {
+  let fullName = parsed.fullName.trim();
+  let phone = normalizeStoredTurkishPhone(parsed.phone);
+  if (!phone && isPhoneNumberLabel(fullName)) {
+    phone = phoneLabelToStored(fullName);
+    fullName = "";
+  }
   return {
-    fullName: parsed.fullName.trim(),
-    phone: normalizeStoredTurkishPhone(parsed.phone),
+    fullName,
+    phone,
     email: parsed.email.trim(),
     contactChannelId: parsed.contactChannelId || null,
     active: parsed.active,

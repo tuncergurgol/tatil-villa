@@ -81,7 +81,6 @@ export default function CustomerFormModal({
             <input
               name="fullName"
               defaultValue={customer?.fullName}
-              required
               className={inputClass}
             />
           </label>

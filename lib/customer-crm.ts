@@ -1,8 +1,10 @@
 import { prisma } from "@/lib/db";
 import { normalizeGuestEmail } from "@/lib/booking-guest-contact";
 import {
+  isPhoneNumberLabel,
   normalizeStoredTurkishPhone,
   normalizeTurkishPhoneDigits,
+  phoneLabelToStored,
 } from "@/lib/phone-utils";
 import { CRM_CONTACT_CHANNEL_IDS, CRM_TAG_NAMES } from "@/lib/customer-crm-channels";
 
@@ -40,19 +42,46 @@ export function chooseCustomerName(current: string, incoming: string) {
   return current.trim() || next;
 }
 
-export async function findCustomersByPhone(phone: string) {
-  const digits = normalizeTurkishPhoneDigits(phone);
-  if (!digits || digits.length < 10) return [];
-  return customersSharingPhoneTail(digits);
+function phoneIdentity(phone: string) {
+  const stored = phoneLabelToStored(phone) || normalizeStoredTurkishPhone(phone);
+  const full = stored.replace(/\D/g, "");
+  if (full.length < 8) return null;
+  const turkish =
+    (full.startsWith("90") && full.length >= 12) ||
+    (full.startsWith("0") && full.length === 11) ||
+    (full.startsWith("5") && full.length === 10);
+  return { full, national: turkish ? full.slice(-10) : full, turkish };
 }
 
-async function customersSharingPhoneTail(digits: string) {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-    SELECT id
-    FROM "Customer"
-    WHERE right(regexp_replace("phone", '\\D', '', 'g'), 10) = ${digits}
-    ORDER BY "createdAt" ASC
-  `;
+export async function findCustomersByPhone(phone: string) {
+  const identity = phoneIdentity(phone);
+  if (!identity) return [];
+  return customersForIdentity(identity);
+}
+
+async function customersForIdentity(identity: {
+  full: string;
+  national: string;
+  turkish: boolean;
+}) {
+  const rows = identity.turkish
+    ? await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM "Customer"
+        WHERE right(regexp_replace(phone, '\\D', '', 'g'), 10) = ${identity.national}
+          AND (
+            regexp_replace(phone, '\\D', '', 'g') LIKE '90%'
+            OR regexp_replace(phone, '\\D', '', 'g') LIKE '0%'
+            OR length(regexp_replace(phone, '\\D', '', 'g')) = 10
+          )
+        ORDER BY "createdAt" ASC
+      `
+    : await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM "Customer"
+        WHERE regexp_replace(phone, '\\D', '', 'g') = ${identity.full}
+        ORDER BY "createdAt" ASC
+      `;
   if (rows.length === 0) return [];
   const found = await prisma.customer.findMany({
     where: { id: { in: rows.map((row) => row.id) } },
@@ -180,31 +209,118 @@ export async function mergeCustomerGroup(customers: MergeableCustomer[]) {
 }
 
 export async function findCustomerByPhone(phone: string) {
-  const digits = normalizeTurkishPhoneDigits(phone);
-  if (!digits || digits.length < 10) return null;
-
-  const matches = await customersSharingPhoneTail(digits);
+  const matches = await findCustomersByPhone(phone);
   if (matches.length === 0) return null;
   if (matches.length === 1) return matches[0] ?? null;
   return mergeCustomerGroup(matches);
 }
 
 export async function mergeAllDuplicateCustomers() {
-  const rows = await prisma.$queryRaw<Array<{ tail: string }>>`
-    SELECT right(regexp_replace("phone", '\\D', '', 'g'), 10) AS tail
-    FROM "Customer"
-    WHERE length(regexp_replace("phone", '\\D', '', 'g')) >= 10
-    GROUP BY 1
+  const rows = await prisma.$queryRaw<Array<{ tail: string; turkish: boolean }>>`
+    WITH norm AS (
+      SELECT regexp_replace(phone, '\\D', '', 'g') AS digits
+      FROM "Customer"
+      WHERE length(regexp_replace(phone, '\\D', '', 'g')) >= 8
+    ),
+    keyed AS (
+      SELECT
+        CASE
+          WHEN digits ~ '^90' AND length(digits) >= 12 THEN right(digits, 10)
+          WHEN digits ~ '^0' AND length(digits) = 11 THEN right(digits, 10)
+          WHEN length(digits) = 10 AND digits ~ '^5' THEN digits
+          ELSE digits
+        END AS tail,
+        CASE
+          WHEN digits ~ '^90' AND length(digits) >= 12 THEN true
+          WHEN digits ~ '^0' AND length(digits) = 11 THEN true
+          WHEN length(digits) = 10 AND digits ~ '^5' THEN true
+          ELSE false
+        END AS turkish
+      FROM norm
+    )
+    SELECT tail, turkish
+    FROM keyed
+    GROUP BY tail, turkish
     HAVING count(*) > 1
   `;
   let removed = 0;
   for (const row of rows) {
-    const matches = await customersSharingPhoneTail(row.tail);
+    const matches = await customersForIdentity({
+      full: row.tail,
+      national: row.tail,
+      turkish: row.turkish === true,
+    });
     if (matches.length < 2) continue;
     await mergeCustomerGroup(matches);
     removed += matches.length - 1;
   }
   return { groups: rows.length, removed };
+}
+
+function sameStoredPhone(left: string, right: string) {
+  const compact = (value: string) => {
+    const digits = value.replace(/\D/g, "");
+    if (digits.startsWith("90") && digits.length >= 12) return digits.slice(2);
+    if (digits.startsWith("0") && digits.length === 11) return digits.slice(1);
+    return digits;
+  };
+  const a = compact(left);
+  const b = compact(right);
+  return a.length >= 8 && a === b;
+}
+
+/**
+ * Telefonu boş olup adı numara olan kayıtlarda adı siler, numarayı telefon alanına yazar.
+ * Aynı numara başka kayıtta varsa yeni satır açmaz, mevcut kayda birleştirir.
+ */
+export async function movePhoneNamesToPhoneField() {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id
+    FROM "Customer"
+    WHERE length(regexp_replace(phone, '\\D', '', 'g')) < 8
+      AND length(regexp_replace("fullName", '\\D', '', 'g')) >= 8
+      AND length(regexp_replace("fullName", '[^[:alpha:]]', '', 'g')) < 2
+  `;
+
+  let moved = 0;
+  let merged = 0;
+  for (const row of rows) {
+    const customer = await prisma.customer.findUnique({ where: { id: row.id } });
+    if (!customer || customer.phone.replace(/\D/g, "").length >= 8) continue;
+    const phone = phoneLabelToStored(customer.fullName);
+    if (!phone) continue;
+
+    const holder = (await findCustomersByPhone(phone)).find(
+      (item) => item.id !== customer.id && sameStoredPhone(item.phone, phone)
+    );
+
+    if (holder) {
+      await prisma.customer.update({
+        where: { id: customer.id },
+        data: { phone, fullName: "" },
+      });
+      const survivor = await mergeCustomerGroup([
+        holder,
+        { ...customer, phone, fullName: "" },
+      ]);
+      if (survivor && isPhoneNumberLabel(survivor.fullName)) {
+        await prisma.customer.update({
+          where: { id: survivor.id },
+          data: { fullName: "" },
+        });
+      }
+      merged += 1;
+      continue;
+    }
+
+    await prisma.customer.update({
+      where: { id: customer.id },
+      data: { phone, fullName: "" },
+    });
+    moved += 1;
+  }
+
+  return { seen: rows.length, moved, merged };
 }
 
 /**
@@ -282,33 +398,44 @@ export async function ensureConversationCustomer(input: {
   contactChannelId: string;
   firstContactAt?: Date;
 }): Promise<CustomerCrmUpsertResult | null> {
-  const fullName = input.fullName.trim();
-  if (!isUsableConversationName(fullName)) return null;
+  const rawName = input.fullName.trim();
+  const phone = phoneLabelToStored(input.phone ?? "") || phoneLabelToStored(rawName);
+  const fullName = isUsableConversationName(rawName) ? rawName : "";
 
-  const digits = normalizeTurkishPhoneDigits(input.phone ?? "");
-  if (digits.length >= 10 && digits.startsWith("5")) {
-    const named = await prisma.customer.findFirst({
-      where: { fullName: { equals: fullName, mode: "insensitive" } },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, phone: true },
-    });
-    if (named && normalizeTurkishPhoneDigits(named.phone).length < 10) {
+  if (phone) {
+    const existing = await findCustomerByPhone(phone);
+    if (existing && sameStoredPhone(existing.phone, phone)) {
+      const nextName = fullName
+        ? chooseCustomerName(existing.fullName, fullName)
+        : isPhoneNumberLabel(existing.fullName)
+          ? ""
+          : existing.fullName;
       const updated = await prisma.customer.update({
-        where: { id: named.id },
+        where: { id: existing.id },
         data: {
-          phone: normalizeStoredTurkishPhone(digits),
+          fullName: nextName,
+          phone,
+          contactChannelId: existing.contactChannelId || input.contactChannelId,
           active: true,
         },
       });
       return { created: false, id: updated.id };
     }
-    return upsertCustomerByPhone({
-      fullName,
-      phone: digits,
-      contactChannelId: input.contactChannelId,
-      firstContactAt: input.firstContactAt,
+
+    const created = await prisma.customer.create({
+      data: {
+        fullName,
+        phone,
+        email: "",
+        contactChannelId: input.contactChannelId,
+        firstContactAt: input.firstContactAt ?? new Date(),
+        active: true,
+      },
     });
+    return { created: true, id: created.id };
   }
+
+  if (!fullName) return null;
 
   const existing = await prisma.customer.findFirst({
     where: { fullName: { equals: fullName, mode: "insensitive" } },
@@ -368,10 +495,10 @@ export async function registerInboxPeople(input: {
   const senders = (input.senderNames ?? []).map((name) => name.trim()).filter(Boolean);
   const commentChannel =
     input.channel === "facebook-comments" || input.channel === "instagram-comments";
-  const namedTitle = isUsableConversationName(input.title) ? input.title.trim() : "";
+  const title = input.title.trim();
   const names = commentChannel
     ? [...new Set(senders)]
-    : [namedTitle || senders.find((name) => isUsableConversationName(name)) || ""];
+    : [title || senders.find((name) => isUsableConversationName(name) || isPhoneNumberLabel(name)) || ""];
 
   let created = 0;
   for (const fullName of names) {
