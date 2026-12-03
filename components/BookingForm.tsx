@@ -95,6 +95,13 @@ interface BookingFormProps {
   resumeBookingRequest?: boolean;
   /** WhatsApp teklif linkindeki sadakat indirimi */
   guestOffer?: { rate: number; label: string } | null;
+  guestOfferToken?: string;
+  /** Linkteki telefondan üye / müşteri kartı */
+  offerGuest?: {
+    fullName: string;
+    email: string;
+    phone: string;
+  } | null;
   villaSummary: {
     name: string;
     slug: string;
@@ -192,6 +199,8 @@ export default function BookingForm({
   bookingAccessToken,
   resumeBookingRequest = false,
   guestOffer = null,
+  guestOfferToken = "",
+  offerGuest = null,
   villaSummary,
   calendarDays = [],
   allowPrepaymentOption = true,
@@ -707,6 +716,9 @@ export default function BookingForm({
     if (payload.agencyDiscountRate) {
       formData.set("agencyDiscountRate", String(payload.agencyDiscountRate));
     }
+    if (guestOfferToken) {
+      formData.set("offerToken", guestOfferToken);
+    }
     if (bookingAccessToken) {
       formData.set("bookingAccessToken", bookingAccessToken);
     }
@@ -989,8 +1001,8 @@ export default function BookingForm({
           heatedPools={heatedPoolsInTl}
           selections={feeSelections}
           poolHeatingSelections={poolHeatingSelections}
-          memberDiscountAmount={memberDiscountAmount}
-          memberDiscountLabel={memberDiscountLabel}
+          memberDiscountAmount={shownDiscount}
+          memberDiscountLabel={shownDiscountLabel}
           displayTotals={displayTotals ?? undefined}
           onSelectionChange={(key, value) =>
             setFeeSelections((prev) => ({ ...prev, [key]: value }))
@@ -1047,6 +1059,7 @@ export default function BookingForm({
           }}
           brandName={brandName}
           memberBenefits={memberBenefits}
+          offerGuest={offerGuest}
           offerDiscount={
             offerDiscountAmount > 0 && offerDiscountAmount >= memberDiscountAmount
               ? {

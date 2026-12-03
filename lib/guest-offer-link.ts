@@ -49,6 +49,24 @@ export function loyaltyDiscountAmount(accommodationTotal: number, rate: number) 
   return Math.round((accommodationTotal * rate) / 100);
 }
 
+/**
+ * Üye sınıfı ve teklif linki aynı sadakat indirimidir.
+ * Oranlar toplanmaz; en yüksek oran konaklama bedeline bir kez uygulanır.
+ */
+export function collapseLoyaltyDiscount(input: {
+  accommodationTotal: number;
+  rates: number[];
+}) {
+  const rate = input.rates.reduce(
+    (max, value) => Math.max(max, Number.isFinite(value) ? value : 0),
+    0
+  );
+  return {
+    rate,
+    amount: loyaltyDiscountAmount(input.accommodationTotal, rate),
+  };
+}
+
 /** Telefon + sadakat oranı imzalı link. Secret yoksa boş döner. */
 export function createGuestOfferToken(input: { phone: string; rate: number }) {
   const secret = offerSecret();
@@ -67,7 +85,7 @@ export function createGuestOfferToken(input: { phone: string; rate: number }) {
 
 export function verifyGuestOfferToken(
   token: string | null | undefined
-): { rate: number; label: string } | null {
+): { rate: number; label: string; phoneTail: string } | null {
   const secret = offerSecret();
   if (!secret || !token?.trim()) return null;
 
@@ -85,7 +103,13 @@ export function verifyGuestOfferToken(
     }
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
     if (payload.r <= 0 || payload.r > 100) return null;
-    return { rate: payload.r, label: loyaltyDiscountLabel(payload.r) };
+    const phoneTail = String(payload.t).replace(/\D/g, "").slice(-10);
+    if (phoneTail.length < 10) return null;
+    return {
+      rate: payload.r,
+      label: loyaltyDiscountLabel(payload.r),
+      phoneTail,
+    };
   } catch {
     return null;
   }

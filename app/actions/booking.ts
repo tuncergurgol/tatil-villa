@@ -38,6 +38,11 @@ import { prisma } from "@/lib/db";
 import { hasVillaTourismDocument } from "@/lib/villa-document-types";
 import { verifyUndocumentedVillaBookingAccessToken } from "@/lib/undocumented-villa-booking-access";
 import {
+  collapseLoyaltyDiscount,
+  loyaltyDiscountAmount,
+  verifyGuestOfferToken,
+} from "@/lib/guest-offer-link";
+import {
   buildStayBookingFeeDetails,
   type PoolHeatingSelections,
   type StayFeeSelections,
@@ -73,6 +78,7 @@ const bookingSchema = z.object({
   couponBalanceAmount: z.coerce.number().min(0).optional(),
   agencyDiscountRate: z.coerce.number().min(0).max(100).optional(),
   bookingAccessToken: z.string().trim().optional(),
+  offerToken: z.string().trim().max(800).optional(),
 });
 
 export type BookingActionState = {
@@ -126,6 +132,7 @@ export async function submitBooking(
     agencyDiscountRate: formData.get("agencyDiscountRate") ?? "",
     bookingAccessToken:
       formData.get("bookingAccessToken")?.toString() || "",
+    offerToken: formData.get("offerToken")?.toString() || "",
   });
 
   if (!parsed.success) {
@@ -149,6 +156,7 @@ export async function submitBooking(
     couponBalanceAmount: couponBalanceAmountRaw,
     agencyDiscountRate: agencyDiscountRateRaw,
     bookingAccessToken,
+    offerToken,
     villaId,
     adults,
     children,
@@ -250,8 +258,23 @@ export async function submitBooking(
   let appliedCouponBalance = 0;
   const member = await getCurrentMember();
   const requestedDiscount = couponDiscountAmountRaw ?? 0;
+  const verifiedOffer = verifyGuestOfferToken(offerToken);
+  const offerRate =
+    verifiedOffer != null &&
+    verifiedOffer.phoneTail === guestPhone.replace(/\D/g, "").slice(-10)
+      ? verifiedOffer.rate
+      : 0;
+  const offerApplies = offerRate > 0;
+  const offerAmount = loyaltyDiscountAmount(accommodationTotal, offerRate);
+  const loyaltyRateRequest =
+    !couponCode?.trim() &&
+    !loyaltyVoucherId?.trim() &&
+    !(couponBalanceAmountRaw && couponBalanceAmountRaw > 0);
 
-  if (member && requestedDiscount > 0) {
+  if (offerApplies && loyaltyRateRequest) {
+    agencyDiscountAmount = offerAmount;
+    agencyDiscountRate = offerRate;
+  } else if (member && requestedDiscount > 0) {
     const discountResult = await validateMemberDiscountSubmission(
       member.id,
       accommodationTotal,
@@ -324,6 +347,15 @@ export async function submitBooking(
   }
   if (loyaltyFloor.match?.loyaltyTier) {
     resolvedLoyaltyTier = loyaltyFloor.match.loyaltyTier;
+  }
+
+  if (!appliedCouponCode && !appliedLoyaltyVoucherId && appliedCouponBalance <= 0) {
+    const collapsed = collapseLoyaltyDiscount({
+      accommodationTotal,
+      rates: [agencyDiscountRate, offerRate],
+    });
+    agencyDiscountRate = collapsed.rate;
+    agencyDiscountAmount = collapsed.amount;
   }
 
   const verifiedTotal = Math.max(

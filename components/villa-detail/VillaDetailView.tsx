@@ -74,6 +74,12 @@ type VillaDetailViewProps = {
   bookingAccessToken?: string;
   allowBookingAccess?: boolean;
   guestOffer?: { rate: number; label: string } | null;
+  guestOfferToken?: string;
+  offerGuest?: {
+    fullName: string;
+    email: string;
+    phone: string;
+  } | null;
 };
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -156,6 +162,8 @@ export default async function VillaDetailView({
   bookingAccessToken = "",
   allowBookingAccess = false,
   guestOffer = null,
+  guestOfferToken = "",
+  offerGuest = null,
 }: VillaDetailViewProps) {
   const [locale, t, tNav] = await Promise.all([
     getLocale(),
@@ -718,6 +726,8 @@ export default async function VillaDetailView({
                   bookingAccessToken={bookingAccessToken || undefined}
                   resumeBookingRequest={resumeBookingRequest}
                   guestOffer={guestOffer}
+                  guestOfferToken={guestOfferToken}
+                  offerGuest={offerGuest}
                   heatedPools={villa.pools
                     .filter((pool) => pool.heated)
                     .map((pool) => ({

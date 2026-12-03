@@ -28,6 +28,7 @@ import {
   verifyUndocumentedVillaBookingAccessToken,
 } from "@/lib/undocumented-villa-booking-access";
 import { verifyGuestOfferToken } from "@/lib/guest-offer-link";
+import { resolveGuestOfferContact } from "@/lib/guest-offer-contact";
 import { hasVillaTourismDocument } from "@/lib/villa-document-types";
 import { localizeFaqContent } from "@/lib/i18n/faq-en-translations";
 import { localizeReviewContent } from "@/lib/i18n/review-en-translations";
@@ -120,7 +121,13 @@ export default async function VillaDetailPage({
   const offerToken = Array.isArray(rawOfferToken)
     ? rawOfferToken[0] ?? ""
     : rawOfferToken ?? "";
-  const guestOffer = verifyGuestOfferToken(offerToken);
+  const verifiedOffer = verifyGuestOfferToken(offerToken);
+  const guestOffer = verifiedOffer
+    ? { rate: verifiedOffer.rate, label: verifiedOffer.label }
+    : null;
+  const offerGuest = verifiedOffer
+    ? await resolveGuestOfferContact(verifiedOffer.phoneTail)
+    : null;
   const rawAccessToken = query.rez;
   const bookingAccessToken = Array.isArray(rawAccessToken)
     ? rawAccessToken[0] ?? ""
@@ -274,6 +281,8 @@ export default async function VillaDetailPage({
         initialPets={initialGuests.pets}
         resumeBookingRequest={resumeBookingRequest}
         guestOffer={guestOffer}
+        guestOfferToken={verifiedOffer ? offerToken : ""}
+        offerGuest={offerGuest}
         bookingAccessToken={
           allowBookingAccess &&
           !hasVillaTourismDocument({

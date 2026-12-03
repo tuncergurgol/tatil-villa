@@ -85,6 +85,11 @@ type PreReservationModalProps = {
   quote: StayQuote;
   brandName?: string;
   memberBenefits?: PreReservationMemberBenefits | null;
+  offerGuest?: {
+    fullName: string;
+    email: string;
+    phone: string;
+  } | null;
   offerDiscount?: {
     amount: number;
     label: string;
@@ -182,6 +187,7 @@ export default function PreReservationModal({
   quote,
   brandName = "tatildeyiz",
   memberBenefits = null,
+  offerGuest = null,
   offerDiscount = null,
   allowPrepaymentOption = true,
   allowFullPaymentOption = false,
@@ -254,10 +260,13 @@ export default function PreReservationModal({
     } else {
       setLoginPromoOpen(false);
     }
-    if (memberBenefits?.guest) {
-      setGuestName(memberBenefits.guest.fullName);
-      setGuestEmail(memberBenefits.guest.email);
-      setGuestPhone(memberBenefits.guest.phone);
+    const profileGuest = memberBenefits?.guest?.fullName
+      ? memberBenefits.guest
+      : offerGuest;
+    if (profileGuest) {
+      if (profileGuest.fullName.trim()) setGuestName(profileGuest.fullName);
+      if (profileGuest.email.trim()) setGuestEmail(profileGuest.email);
+      if (profileGuest.phone.trim()) setGuestPhone(profileGuest.phone);
     }
     if (chosen) {
       setHasCoupon(true);
@@ -281,7 +290,7 @@ export default function PreReservationModal({
       setMemberDiscountLabel("");
       setAgencyDiscountRate(0);
     }
-  }, [open, memberBenefits, offerDiscount, checkIn, checkOut, guests]);
+  }, [open, memberBenefits, offerGuest, offerDiscount, checkIn, checkOut, guests]);
 
   useEffect(() => {
     if (!open || memberBenefits?.loggedIn) {
