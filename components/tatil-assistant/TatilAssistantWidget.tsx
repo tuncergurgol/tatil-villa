@@ -16,6 +16,7 @@ type VillaResult = {
   nights: number;
   guests?: number;
   totalPrice: string;
+  discountLabel?: string;
   checkIn: string;
   checkOut: string;
   link: string;
@@ -286,6 +287,9 @@ export default function TatilAssistantWidget({
                         </div>
                       </dl>
                       <p className="mt-2 text-sm font-bold text-amber-700">{villa.totalPrice}</p>
+                      {villa.discountLabel ? (
+                        <p className="text-xs font-medium text-emerald-700">{villa.discountLabel}</p>
+                      ) : null}
                       <Link
                         href={villa.link}
                         target="_blank"

@@ -53,11 +53,21 @@ export function buildAssistantVillaPublicUrl(
 export function formatAssistantVillaSummary(
   item: AvailabilitySearchResultItem,
   domain?: string | null,
-  options?: { adults?: number; offerToken?: string }
+  options?: {
+    adults?: number;
+    offerToken?: string;
+    discountRate?: number;
+    discountLabel?: string;
+  }
 ) {
+  const discountAmount = loyaltyDiscountAmount(
+    item.quote.accommodationTotal,
+    options?.discountRate ?? 0
+  );
+  const payable = Math.max(0, item.quote.total - discountAmount);
   const price =
-    item.quote.valid && item.quote.total > 0
-      ? `${item.quote.total.toLocaleString("tr-TR")} ${item.quote.currency}`
+    item.quote.valid && payable > 0
+      ? `${payable.toLocaleString("tr-TR")} ${item.quote.currency}`
       : "Fiyat için iletişime geçin";
   const adults =
     options?.adults && options.adults > 0
@@ -87,6 +97,8 @@ export function formatAssistantVillaSummary(
     extraCapacity: item.extraCapacity,
     nights: item.quote.nights,
     totalPrice: price,
+    discountLabel:
+      (options?.discountRate ?? 0) > 0 ? options?.discountLabel || "Üye indirimi" : "",
     checkIn: item.checkIn,
     checkOut: item.checkOut,
     link,

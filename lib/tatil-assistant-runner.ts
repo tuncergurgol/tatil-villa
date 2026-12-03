@@ -541,6 +541,8 @@ async function deliverAssistantOffers(input: {
     formatAssistantVillaSummary(item, domain, {
       adults: item.partySize,
       offerToken: guestDiscount?.token,
+      discountRate: guestDiscount?.rate,
+      discountLabel: guestDiscount?.label,
     })
   );
   const looking = await describeAssistantSearch(searchState);
@@ -578,6 +580,7 @@ async function deliverAssistantOffers(input: {
       ? "1 seçenek hazır. Villa kartı aşağıda."
       : `${offerBatch.length} seçenek hazır. Her villa ayrı kartta.`,
     whatsappSent ? "Aynı linkleri WhatsApp numaranıza da gönderdim." : "",
+    guestDiscount ? `${guestDiscount.label} fiyatlara uygulandı.` : "",
   ]
     .filter(Boolean)
     .join("\n");
