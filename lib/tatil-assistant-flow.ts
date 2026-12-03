@@ -76,6 +76,39 @@ export const STAY_DISSATISFACTION_REPLY = [
   "Yeni bir tatil planınız olduğunda, beklentilerinize en uygun seçenekleri birlikte değerlendirmek isteriz. Aklınızdaki tarihleri ve nasıl bir tatil düşündüğünüzü bizimle paylaşın; size özel öneriler hazırlayalım.",
 ].join("\n");
 
+/** "Sadece villa mı / otel var mı" tarih cevabı değildir. */
+export function isVillaPortfolioQuestion(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length > 80 || /\d/.test(folded)) return false;
+  const aboutHotel = /\botel(ler|iniz|i)?\b/.test(folded);
+  const onlyVilla =
+    /sadece\s+villa/.test(folded) ||
+    /\bvilla\s+mi\b/.test(folded) ||
+    /yalniz(ca)?\s+villa/.test(folded);
+  return aboutHotel || onlyVilla;
+}
+
+export function villaPortfolioReply(needsDates: boolean) {
+  const answer =
+    "Şimdilik evet, villalarla yardımcı oluyoruz. Otelleri de en kısa sürede portföyümüze ekleyeceğiz.";
+  if (!needsDates) return answer;
+  return `${answer}\n\nGiriş ve çıkış tarihinizi yazarsanız size uygun villaları birlikte seçelim.`;
+}
+
+function looksLikeDateAttempt(text: string) {
+  const folded = foldGreeting(text);
+  if (/\d/.test(text)) return true;
+  return /ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik|yarin|bugun|haftaya|gelecek/.test(
+    folded
+  );
+}
+
+function isShortThanks(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length > 40 || /\d/.test(folded)) return false;
+  return /tesekkur|sagol|eyvallah/.test(folded);
+}
+
 /** Geçmiş tatilden memnuniyetsizlik. Tarih sorusuna düşmeden önce yanıtlanır. */
 export function isStayDissatisfaction(text: string) {
   const folded = foldGreeting(text);
@@ -2803,6 +2836,15 @@ export function processFlowStep(
     };
   }
 
+  if (isVillaPortfolioQuestion(userText)) {
+    return {
+      handled: true,
+      reply: villaPortfolioReply(!state.checkIn || !state.checkOut),
+      state,
+      readyToSearch: false,
+    };
+  }
+
   if (isStayDissatisfaction(userText) && !extractStayDates(userText)) {
     return {
       handled: true,
@@ -3017,6 +3059,13 @@ export function processFlowStep(
 
   const parsed = tryParseStep(step, answer, answerState);
   if (parsed) return finishTurn(parsed.reply, parsed.state, parsed.readyToSearch);
+
+  if (step === "awaiting_dates" && !looksLikeDateAttempt(answer)) {
+    const reply = isShortThanks(answer)
+      ? "Rica ederiz. Size uygun villayı seçebilmem için giriş ve çıkış tarihinizi yazar mısınız?"
+      : buildFlowReply(step, answerState);
+    return finishTurn(reply, answerState, false);
+  }
 
   return finishTurn(buildRetryReply(step, answerState), answerState, false);
 }
