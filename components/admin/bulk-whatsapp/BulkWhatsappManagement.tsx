@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ChevronDown,
   Clock3,
   MessageSquare,
   Pause,
@@ -18,6 +19,7 @@ import {
   createBulkWhatsappCampaignAction,
   createBulkWhatsappTemplateAction,
   deleteBulkWhatsappTemplateAction,
+  getBulkWhatsappReportAction,
   pauseBulkWhatsappCampaignAction,
   previewBulkWhatsappRecipientsAction,
   sendBulkWhatsappTestAction,
@@ -115,10 +117,20 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   const [info, setInfo] = useState<string | null>(null);
   const [reportStatus, setReportStatus] = useState<ReportStatusFilter>("ALL");
   const [reportTag, setReportTag] = useState("");
+  const [recipientListOpen, setRecipientListOpen] = useState(false);
+  const [openReportId, setOpenReportId] = useState<string | null>(null);
+  const [changedReportIds, setChangedReportIds] = useState<string[]>([]);
+  const [reportUpdatedAt, setReportUpdatedAt] = useState<Date | null>(null);
+  const [liveSend, setLiveSend] = useState<{
+    name: string;
+    success: boolean;
+    error: string | null;
+  } | null>(null);
 
   const [isPending, startTransition] = useTransition();
   const processingRef = useRef(false);
   const stopProcessingRef = useRef(false);
+  const reportStatusRef = useRef(new Map<string, ReportItem["status"]>());
 
   useEffect(() => {
     setTemplates(data.templates);
@@ -145,6 +157,21 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
     };
   }, [tagExcludeIds, tagFilterIds]);
 
+  const applyReport = useCallback((rows: ReportItem[]) => {
+    const changed: string[] = [];
+    for (const row of rows) {
+      const previous = reportStatusRef.current.get(row.id);
+      if (previous && previous !== row.status) changed.push(row.id);
+      reportStatusRef.current.set(row.id, row.status);
+    }
+    setReportMessages(rows);
+    setReportUpdatedAt(new Date());
+    if (changed.length > 0) {
+      setChangedReportIds(changed);
+      window.setTimeout(() => setChangedReportIds([]), 1800);
+    }
+  }, []);
+
   const filteredReport = useMemo(() => {
     return reportMessages.filter((item) => {
       const matchesStatus = reportStatus === "ALL" || item.status === reportStatus;
@@ -152,6 +179,32 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       return matchesStatus && matchesTag;
     });
   }, [reportMessages, reportStatus, reportTag]);
+
+  const pullReport = useCallback(async () => {
+    const snapshot = await getBulkWhatsappReportAction();
+    applyReport(snapshot.messages);
+    if (!snapshot.campaign) return;
+    const campaign = snapshot.campaign;
+    setActiveCampaign((current) =>
+      current && current.id === campaign.id
+        ? {
+            ...current,
+            status: campaign.status,
+            sentCount: campaign.sentCount,
+            failedCount: campaign.failedCount,
+            totalCount: campaign.totalCount,
+          }
+        : current
+    );
+  }, [applyReport]);
+
+  const reportLive = useMemo(
+    () =>
+      activeCampaign?.status === "RUNNING" ||
+      activeCampaign?.status === "SCHEDULED" ||
+      reportMessages.some((item) => item.status === "SENDING"),
+    [activeCampaign?.status, reportMessages]
+  );
 
   const campaignConfig = useMemo(
     () => ({
@@ -197,7 +250,13 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       stopProcessingRef.current = false;
 
       while (!stopProcessingRef.current) {
-        const result = await processBulkWhatsappNextAction(campaignId);
+        let result: Awaited<ReturnType<typeof processBulkWhatsappNextAction>>;
+        try {
+          result = await processBulkWhatsappNextAction(campaignId);
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          continue;
+        }
         if (!result.ok) {
           setError(result.error ?? "Gönderim hatası");
           break;
@@ -221,6 +280,20 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             : current
         );
 
+        if ("lastMessage" in result && result.lastMessage) {
+          setLiveSend({
+            name: result.lastMessage.customerName || "İsimsiz",
+            success: result.lastMessage.success,
+            error: result.lastMessage.error,
+          });
+        }
+
+        try {
+          await pullReport();
+        } catch {
+          // Gönderim sürer; sonraki tur raporu yeniler.
+        }
+
         if (result.done) {
           setInfo("Gönderim tamamlandı");
           router.refresh();
@@ -235,8 +308,27 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       processingRef.current = false;
       router.refresh();
     },
-    [intervalSeconds, router]
+    [intervalSeconds, pullReport, router]
   );
+
+  useEffect(() => {
+    if (!reportLive) return;
+    let cancelled = false;
+    const pull = async () => {
+      if (document.hidden) return;
+      try {
+        if (!cancelled) await pullReport();
+      } catch {
+        // Sonraki turda yeniden dener.
+      }
+    };
+    void pull();
+    const timer = window.setInterval(() => void pull(), 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [pullReport, reportLive]);
 
   useEffect(() => {
     if (activeCampaign?.status === "RUNNING" && activeCampaign.id) {
@@ -858,57 +950,98 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             </select>
           </label>
         </div>
-        <p className="mt-3 text-sm text-gray-700">
-          {recipientCount ?? "…"} kişi
-          {tagFilterIds.length === 0 ? " · dahil seçilmedi, tüm telefonlu müşteriler" : ""}
-        </p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
-              <tr>
-                <th className="px-3 py-2">Sıra</th>
-                <th className="px-3 py-2">Müşteri</th>
-                <th className="px-3 py-2">Telefon</th>
-                <th className="px-3 py-2">Etiketler</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {recipientPreview.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-3 py-6 text-center text-gray-500">
-                    Bu etiketlere uyan telefonlu müşteri yok
-                  </td>
-                </tr>
-              ) : (
-                recipientPreview.map((recipient, index) => (
-                  <tr key={`${recipient.phone}-${index}`}>
-                    <td className="px-3 py-2 text-gray-500">{index + 1}</td>
-                    <td className="px-3 py-2 font-medium text-gray-900">
-                      {messageCustomerName(recipient.customerName, true) || "İsimsiz"}
-                    </td>
-                    <td className="px-3 py-2 text-gray-700">
-                      {formatStoredTurkishPhoneDisplay(recipient.phone)}
-                    </td>
-                    <td className="px-3 py-2 text-gray-600">
-                      {recipient.tagLabels.join(", ") || "—"}
-                    </td>
+        <div className="mt-3 rounded-xl border border-gray-200">
+          <button
+            type="button"
+            aria-expanded={recipientListOpen}
+            onClick={() => setRecipientListOpen((open) => !open)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          >
+            <span className="text-sm font-medium text-gray-900">
+              Liste · {recipientCount ?? "…"} kişi
+              {tagFilterIds.length === 0 ? " · tüm telefonlu müşteriler" : ""}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${
+                recipientListOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+          {recipientListOpen ? (
+            <div className="max-h-96 overflow-auto border-t border-gray-100">
+              <table className="min-w-full text-sm">
+                <thead className="sticky top-0 bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
+                  <tr>
+                    <th className="px-3 py-2">Sıra</th>
+                    <th className="px-3 py-2">Müşteri</th>
+                    <th className="px-3 py-2">Telefon</th>
+                    <th className="px-3 py-2">Etiketler</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          {recipientCount != null && recipientCount > recipientPreview.length ? (
-            <p className="mt-2 text-xs text-gray-500">
-              İlk {recipientPreview.length} kişi gösteriliyor. İsimli kayıtlar önde.
-              Gönderim {recipientCount} kişinin tamamına bu sırayla gider.
-            </p>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {recipientPreview.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-6 text-center text-gray-500">
+                        Bu etiketlere uyan telefonlu müşteri yok
+                      </td>
+                    </tr>
+                  ) : (
+                    recipientPreview.map((recipient, index) => (
+                      <tr key={`${recipient.phone}-${index}`}>
+                        <td className="px-3 py-2 text-gray-500">{index + 1}</td>
+                        <td className="px-3 py-2 font-medium text-gray-900">
+                          {messageCustomerName(recipient.customerName, true) || "İsimsiz"}
+                        </td>
+                        <td className="px-3 py-2 text-gray-700">
+                          {formatStoredTurkishPhoneDisplay(recipient.phone)}
+                        </td>
+                        <td className="px-3 py-2 text-gray-600">
+                          {recipient.tagLabels.join(", ") || "—"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              {recipientCount != null && recipientCount > recipientPreview.length ? (
+                <p className="border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+                  İlk {recipientPreview.length} kişi gösteriliyor. İsimli kayıtlar önde.
+                  Gönderim {recipientCount} kişinin tamamına bu sırayla gider.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </section>
 
       <section className="rounded-2xl border border-gray-200 bg-white shadow-sm">
         <div className="border-b border-gray-100 px-5 py-4">
-          <h2 className="font-semibold text-gray-900">Gönderim Raporu</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-gray-900">Gönderim Raporu</h2>
+            <p className="text-xs text-gray-500">
+              {reportLive ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  Canlı
+                </span>
+              ) : null}
+              {reportUpdatedAt
+                ? `${reportLive ? " · " : ""}Son güncelleme ${formatDateTime(reportUpdatedAt)}`
+                : ""}
+            </p>
+          </div>
+          {liveSend ? (
+            <p
+              className={`mt-2 rounded-xl px-3 py-2 text-sm ${
+                liveSend.success
+                  ? "bg-emerald-50 text-emerald-800"
+                  : "bg-red-50 text-red-800"
+              }`}
+            >
+              {liveSend.success ? "Gitti" : "Gitmedi"}: {liveSend.name}
+              {liveSend.error ? ` — ${liveSend.error}` : ""}
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-3">
             <select
               value={reportStatus}
@@ -958,47 +1091,83 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                   </td>
                 </tr>
               ) : (
-                filteredReport.map((item) => (
-                  <tr key={item.id}>
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {item.customerName}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {formatStoredTurkishPhoneDisplay(item.phone)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {item.tagLabels.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {BULK_WHATSAPP_MESSAGE_STATUS_LABELS[item.status]}
-                      {item.status === "FAILED" && item.errorMessage
-                        ? ` (${item.errorMessage})`
-                        : ""}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">{item.campaign.title}</td>
-                    <td className="max-w-xs px-4 py-3 text-gray-600">
-                      <p className="line-clamp-2 whitespace-pre-wrap">{item.renderedBody}</p>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {formatDateTime(item.sentAt ?? item.createdAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-gray-800">
-                      {item.campaign.scheduleEnabled &&
-                      (item.status === "PENDING" || item.status === "SENDING")
-                        ? formatPlanTime(item.plannedAt)
-                        : "—"}
-                    </td>
-                  </tr>
-                ))
+                filteredReport.map((item) => {
+                  const open = openReportId === item.id;
+                  const changed = changedReportIds.includes(item.id);
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={() => setOpenReportId(open ? null : item.id)}
+                      className={`cursor-pointer ${
+                        changed ? "bg-emerald-50" : open ? "bg-gray-50" : "hover:bg-gray-50"
+                      }`}
+                    >
+                      <td className="px-4 py-3 font-medium text-gray-900">
+                        <span className="inline-flex items-center gap-1">
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 text-gray-400 transition-transform ${
+                              open ? "rotate-180" : ""
+                            }`}
+                          />
+                          {item.customerName || "İsimsiz"}
+                        </span>
+                        {open ? (
+                          <p className="mt-2 max-w-md whitespace-pre-wrap text-xs font-normal text-gray-600">
+                            {item.renderedBody || "Mesaj henüz oluşmadı"}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">
+                        {formatStoredTurkishPhoneDisplay(item.phone)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {item.tagLabels.map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={
+                            item.status === "SENT"
+                              ? "font-medium text-emerald-700"
+                              : item.status === "FAILED"
+                                ? "font-medium text-red-700"
+                                : item.status === "SENDING"
+                                  ? "font-medium text-amber-700"
+                                  : "text-gray-700"
+                          }
+                        >
+                          {BULK_WHATSAPP_MESSAGE_STATUS_LABELS[item.status]}
+                        </span>
+                        {item.status === "FAILED" && item.errorMessage
+                          ? ` (${item.errorMessage})`
+                          : ""}
+                      </td>
+                      <td className="px-4 py-3 text-gray-600">{item.campaign.title}</td>
+                      <td className="max-w-xs px-4 py-3 text-gray-600">
+                        <p className={open ? "whitespace-pre-wrap" : "line-clamp-2 whitespace-pre-wrap"}>
+                          {item.renderedBody}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-gray-600">
+                        {formatDateTime(item.sentAt ?? item.createdAt)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-gray-800">
+                        {item.campaign.scheduleEnabled &&
+                        (item.status === "PENDING" || item.status === "SENDING")
+                          ? formatPlanTime(item.plannedAt)
+                          : "—"}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

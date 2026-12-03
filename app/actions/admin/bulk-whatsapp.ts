@@ -197,7 +197,30 @@ export async function getBulkWhatsappReportAction(filters?: {
   campaignId?: string;
 }) {
   await requireAdmin();
-  return getBulkWhatsappReportMessages(filters);
+  const [messages, campaign] = await Promise.all([
+    getBulkWhatsappReportMessages(filters),
+    prisma.bulkWhatsappCampaign.findFirst({
+      where: {
+        status: {
+          in: [
+            BulkWhatsappCampaignStatus.DRAFT,
+            BulkWhatsappCampaignStatus.SCHEDULED,
+            BulkWhatsappCampaignStatus.RUNNING,
+            BulkWhatsappCampaignStatus.PAUSED,
+          ],
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        status: true,
+        sentCount: true,
+        failedCount: true,
+        totalCount: true,
+      },
+    }),
+  ]);
+  return { messages, campaign };
 }
 
 export async function previewBulkWhatsappRecipientsAction(
