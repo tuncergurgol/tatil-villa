@@ -669,6 +669,19 @@ export async function syncCustomerFromFacebookLead(input: {
   });
 }
 
+export async function syncCustomerFromAssistantOffer(input: {
+  fullName: string;
+  phone: string;
+  firstContactAt?: Date;
+}): Promise<CustomerCrmUpsertResult | null> {
+  return upsertCustomerByPhone({
+    fullName: input.fullName.trim() || "Misafir",
+    phone: input.phone,
+    contactChannelId: "channel_whatsapp",
+    firstContactAt: input.firstContactAt,
+  });
+}
+
 export async function syncCustomerFromAvailabilitySearch(input: {
   guestName: string;
   phone: string;

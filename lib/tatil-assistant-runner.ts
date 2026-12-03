@@ -1,4 +1,4 @@
-import { findCustomerByPhone } from "@/lib/customer-crm";
+import { findCustomerByPhone, syncCustomerFromAssistantOffer } from "@/lib/customer-crm";
 import {
   isActiveLoyaltyMemberPhone,
   lookupCustomerByPhone,
@@ -25,6 +25,7 @@ import {
   ASSISTANT_UPDATE_HINT_MESSAGE,
   buildAssistantLookingMessage,
   formatAssistantVillaOfferMessage,
+  formatAssistantVillaSummary,
   isAssistantMoreOptionsRequest,
   pricedAssistantVillas,
 } from "@/lib/tatil-assistant-format";
@@ -78,11 +79,14 @@ type ProcessAssistantInput = {
   reuseLastUserMessage?: boolean;
 };
 
+export type AssistantVillaCard = ReturnType<typeof formatAssistantVillaSummary>;
+
 export type ProcessAssistantResult = {
   conversationId: string;
   reply: string;
   shareUrl?: string;
   whatsappSent?: boolean;
+  villas?: AssistantVillaCard[];
 };
 
 async function rememberReminder(input: {
@@ -340,6 +344,8 @@ async function deliverAssistantOffers(input: {
   ) {
     return {
       reply: "Aramaya geçebilmem için birkaç bilgiye daha ihtiyacım var.",
+      webReply: "Aramaya geçebilmem için birkaç bilgiye daha ihtiyacım var.",
+      villas: [] as AssistantVillaCard[],
       searchState,
       searchResults: [] as AvailabilitySearchResultItem[],
       shareUrl: undefined as string | undefined,
@@ -363,6 +369,8 @@ async function deliverAssistantOffers(input: {
     }
     return {
       reply,
+      webReply: reply,
+      villas: [] as AssistantVillaCard[],
       searchState: nextState,
       searchResults: [] as AvailabilitySearchResultItem[],
       shareUrl: undefined,
@@ -478,6 +486,8 @@ async function deliverAssistantOffers(input: {
     }
     return {
       reply,
+      webReply: reply,
+      villas: [] as AssistantVillaCard[],
       searchState: nextState,
       searchResults: offerBatch,
       shareUrl: undefined,
@@ -527,10 +537,24 @@ async function deliverAssistantOffers(input: {
       priceDetail: priceDetails[index],
     })
   );
+  const villas = offerBatch.map((item) =>
+    formatAssistantVillaSummary(item, domain, {
+      adults: item.partySize,
+      offerToken: guestDiscount?.token,
+    })
+  );
   const looking = await describeAssistantSearch(searchState);
   const reply = [looking, ...messages].join("\n\n");
   const deliveredIds: string[] = [];
   if (phone) {
+    try {
+      await syncCustomerFromAssistantOffer({
+        fullName: usablePersonName(searchState.guestName),
+        phone,
+      });
+    } catch (error) {
+      console.error("[tatil-asistani] musteri kaydi", error);
+    }
     const outbound = [looking, ...messages];
     for (const [index, text] of outbound.entries()) {
       try {
@@ -546,7 +570,17 @@ async function deliverAssistantOffers(input: {
       }
     }
   }
-  const whatsappSent = !phone || deliveredIds.length > 0;
+  const whatsappSent = Boolean(phone) && deliveredIds.length > 0;
+  const webReply = [
+    looking,
+    "",
+    offerBatch.length === 1
+      ? "1 seçenek hazır. Villa kartı aşağıda."
+      : `${offerBatch.length} seçenek hazır. Her villa ayrı kartta.`,
+    whatsappSent ? "Aynı linkleri WhatsApp numaranıza da gönderdim." : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const nextState: AssistantSearchState = {
     ...searchState,
@@ -561,6 +595,8 @@ async function deliverAssistantOffers(input: {
 
   return {
     reply,
+    webReply,
+    villas,
     searchState: nextState,
     searchResults: offerBatch,
     shareUrl,
@@ -810,6 +846,7 @@ export async function processAssistantMessage(
 
     let searchResults: AvailabilitySearchResultItem[] = [];
     let reply = flowAdvance.reply;
+    let villas: AssistantVillaCard[] | undefined;
     let shareUrl: string | undefined;
     let whatsappSent = false;
 
@@ -825,7 +862,9 @@ export async function processAssistantMessage(
         more: false,
       });
 
-      reply = finalized.reply;
+      reply =
+        channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+      villas = channel === "web" ? finalized.villas : undefined;
       searchState = finalized.searchState;
       searchResults = finalized.searchResults;
       shareUrl = finalized.shareUrl;
@@ -873,6 +912,7 @@ export async function processAssistantMessage(
       reply,
       shareUrl,
       whatsappSent,
+      villas,
     };
   }
 
@@ -889,6 +929,9 @@ export async function processAssistantMessage(
       phone,
       more: true,
     });
+    const shownReply =
+      channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+    const villas = channel === "web" ? finalized.villas : undefined;
 
     await prisma.tatilAssistantConversation.update({
       where: { id: conversation.id },
@@ -906,7 +949,7 @@ export async function processAssistantMessage(
       data: {
         conversationId: conversation.id,
         role: "assistant",
-        content: finalized.reply,
+        content: shownReply,
         metadata: {
           shareUrl: finalized.shareUrl,
           whatsappSent: finalized.whatsappSent,
@@ -926,14 +969,15 @@ export async function processAssistantMessage(
       ),
       searchState: finalized.searchState,
       offeredCount: finalized.searchResults.length,
-      reply: finalized.reply,
+      reply: shownReply,
     });
 
     return {
       conversationId: conversation.id,
-      reply: finalized.reply,
+      reply: shownReply,
       shareUrl: finalized.shareUrl,
       whatsappSent: finalized.whatsappSent,
+      villas,
     };
   }
 
@@ -989,6 +1033,7 @@ export async function processAssistantMessage(
       };
   let whatsappSent = false;
   let shareUrl: string | undefined;
+  let villas: AssistantVillaCard[] | undefined;
   let offeredCount = 0;
   if (intake.handled && intake.readyToSearch) {
     const finalized = await deliverAssistantOffers({
@@ -997,7 +1042,8 @@ export async function processAssistantMessage(
       more: false,
     });
     nextState = finalized.searchState;
-    reply = finalized.reply;
+    reply = channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+    villas = channel === "web" ? finalized.villas : undefined;
     shareUrl = finalized.shareUrl;
     whatsappSent = finalized.whatsappSent;
     offeredCount = finalized.searchResults.length;
@@ -1035,5 +1081,6 @@ export async function processAssistantMessage(
     reply,
     shareUrl,
     whatsappSent,
+    villas,
   };
 }

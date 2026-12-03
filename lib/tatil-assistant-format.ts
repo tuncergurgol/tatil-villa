@@ -52,28 +52,38 @@ export function buildAssistantVillaPublicUrl(
 
 export function formatAssistantVillaSummary(
   item: AvailabilitySearchResultItem,
-  domain?: string | null
+  domain?: string | null,
+  options?: { adults?: number; offerToken?: string }
 ) {
   const price =
     item.quote.valid && item.quote.total > 0
       ? `${item.quote.total.toLocaleString("tr-TR")} ${item.quote.currency}`
       : "Fiyat için iletişime geçin";
-  const link = withGuestBookingAccess(
-    buildAssistantVillaPublicUrl(
-      domain,
-      item.slug,
-      item.checkIn,
-      item.checkOut,
-      item.guests + item.extraCapacity > 0 ? item.guests : undefined
+  const adults =
+    options?.adults && options.adults > 0
+      ? options.adults
+      : item.guests + item.extraCapacity > 0
+        ? item.guests
+        : undefined;
+  const link = appendGuestOfferParam(
+    withGuestBookingAccess(
+      buildAssistantVillaPublicUrl(
+        domain,
+        item.slug,
+        item.checkIn,
+        item.checkOut,
+        adults
+      ),
+      item
     ),
-    item
+    options?.offerToken ?? ""
   );
 
   return {
     id: item.id,
     name: item.name,
     region: item.regionName,
-    guests: item.guests,
+    guests: adults ?? item.guests,
     extraCapacity: item.extraCapacity,
     nights: item.quote.nights,
     totalPrice: price,

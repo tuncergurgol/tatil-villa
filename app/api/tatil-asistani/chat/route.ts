@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       conversationId: result.conversationId,
       reply: result.reply,
       shareUrl: result.shareUrl,
+      villas: result.villas ?? [],
     });
   } catch (error) {
     console.error("[tatil-asistani]", error);

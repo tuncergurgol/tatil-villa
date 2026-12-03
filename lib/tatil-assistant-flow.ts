@@ -181,12 +181,32 @@ function foldedName(name: string) {
   return name.trim().toLocaleLowerCase("tr-TR");
 }
 
+function isAssistantIdentity(name: string) {
+  const folded = foldedName(name);
+  const compact = folded.replace(/\s+/g, "");
+  if (
+    compact === "yumyum" ||
+    folded === "tatil asistani" ||
+    folded === "tatil asistanı" ||
+    folded === "tatil asistaniniz" ||
+    folded === "tatil asistanınız" ||
+    folded === "asistan"
+  ) {
+    return true;
+  }
+  const parts = folded.split(/\s+/).filter(Boolean);
+  if (parts.some((part) => part === "yumyum" || part === "asistan" || part === "asistani" || part === "asistanı")) {
+    return true;
+  }
+  return parts.length > 0 && parts.every((part) => part === "yum" || part === "yumyum");
+}
+
 /** Bölge, selamlama ve yer tutucu kelimeler kişi adı değildir. */
 export function usablePersonName(name: string | null | undefined) {
   const trimmed = name?.trim() ?? "";
   if (trimmed.length < 2) return "";
   const folded = foldedName(trimmed);
-  if (PLACEHOLDER_NAMES.has(folded)) return "";
+  if (PLACEHOLDER_NAMES.has(folded) || isAssistantIdentity(trimmed)) return "";
   const parts = folded.split(/\s+/).filter(Boolean);
   if (
     parts.length > 0 &&
@@ -273,7 +293,7 @@ export function extractGuestName(text: string): string | null {
   );
   if (introMatch?.[1]) {
     const name = introMatch[1].trim().split(/\s+/).slice(0, 2).join(" ");
-    return formatName(name);
+    return usablePersonName(name) || null;
   }
 
   const words = trimmed.split(/\s+/).filter(Boolean);

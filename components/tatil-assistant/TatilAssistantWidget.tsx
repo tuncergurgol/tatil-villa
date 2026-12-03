@@ -14,6 +14,7 @@ type VillaResult = {
   name: string;
   region: string;
   nights: number;
+  guests?: number;
   totalPrice: string;
   checkIn: string;
   checkOut: string;
@@ -140,13 +141,10 @@ export default function TatilAssistantWidget({
       }
 
       if (data.conversationId) setConversationId(data.conversationId);
-      if (data.shareUrl) {
-        setShareUrl(data.shareUrl);
-        setVillas([]);
-      } else if (data.villas?.length) {
-        setVillas(data.villas);
-        setShareUrl(undefined);
-      }
+      if (data.villas?.length) setVillas(data.villas);
+      else if (!data.shareUrl) setVillas([]);
+      if (data.shareUrl) setShareUrl(data.shareUrl);
+      else if (data.villas?.length) setShareUrl(undefined);
       setMessages((prev) => [
         ...prev,
         {
@@ -229,7 +227,7 @@ export default function TatilAssistantWidget({
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                    className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                       msg.role === "user"
                         ? "bg-amber-500 text-white"
                         : "bg-gray-100 text-gray-800"
@@ -256,26 +254,46 @@ export default function TatilAssistantWidget({
               ) : null}
 
               {villas.length > 0 ? (
-                <div className="space-y-2 rounded-2xl border border-amber-100 bg-amber-50/50 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                    Uygun villalar
-                  </p>
-                  {villas.map((villa) => (
-                    <Link
-                      key={villa.link}
-                      href={villa.link}
-                      target="_blank"
-                      className="block rounded-xl border border-white bg-white p-3 shadow-sm transition hover:border-amber-200"
+                <div className="space-y-3">
+                  {villas.map((villa, index) => (
+                    <article
+                      key={`${villa.link}-${index}`}
+                      className="rounded-2xl border border-amber-100 bg-white p-3 shadow-sm"
                     >
-                      <p className="font-semibold text-gray-900">{villa.name}</p>
-                      <p className="text-xs text-gray-600">
-                        {villa.region} · {villa.checkIn} → {villa.checkOut} ·{" "}
-                        {villa.nights} gece
+                      <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                        Seçenek {index + 1}
                       </p>
-                      <p className="mt-1 text-sm font-bold text-amber-700">
-                        {villa.totalPrice}
-                      </p>
-                    </Link>
+                      <p className="mt-1 font-semibold text-gray-900">{villa.name}</p>
+                      {villa.region ? (
+                        <p className="text-xs text-gray-500">{villa.region}</p>
+                      ) : null}
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-700">
+                        <div>
+                          <dt className="text-gray-400">Giriş</dt>
+                          <dd>{villa.checkIn}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-gray-400">Çıkış</dt>
+                          <dd>{villa.checkOut}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-gray-400">Gece</dt>
+                          <dd>{villa.nights}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-gray-400">Kişi</dt>
+                          <dd>{villa.guests && villa.guests > 0 ? villa.guests : "—"}</dd>
+                        </div>
+                      </dl>
+                      <p className="mt-2 text-sm font-bold text-amber-700">{villa.totalPrice}</p>
+                      <Link
+                        href={villa.link}
+                        target="_blank"
+                        className="mt-2 inline-flex rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+                      >
+                        Villayı aç
+                      </Link>
+                    </article>
                   ))}
                 </div>
               ) : null}
