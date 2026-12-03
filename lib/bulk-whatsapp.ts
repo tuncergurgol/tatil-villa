@@ -59,6 +59,30 @@ export function messageCustomerName(raw: string, useCustomerName: boolean): stri
   return name;
 }
 
+/** Ad varsa "Merhaba Ad Soyad,". Ad yoksa "Merhaba,". */
+export function formatBulkGreetingLine(word: string, name: string) {
+  const clean = name.trim().replace(/[,.\s]+$/g, "");
+  return clean ? `${word} ${clean},` : `${word},`;
+}
+
+function rewriteGreetingLine(text: string, word: string, name: string) {
+  const lines = text.split("\n");
+  const first = lines[0] ?? "";
+  const lead = /^\s*/.exec(first)?.[0] ?? "";
+  const trimmed = first.trim();
+  const found = new RegExp(`^${word}\\b[\\s,]*([\\s\\S]*)$`, "i").exec(trimmed);
+  if (!found) return text;
+  const rest = (found[1] ?? "").trim().replace(/,+\s*$/g, "");
+  const cleanName = name.trim();
+  const restIsName = Boolean(
+    cleanName &&
+      rest.toLocaleLowerCase("tr-TR") === cleanName.toLocaleLowerCase("tr-TR")
+  );
+  if (rest && !restIsName) return text;
+  lines[0] = `${lead}${formatBulkGreetingLine(word, restIsName ? cleanName : "")}`;
+  return lines.join("\n");
+}
+
 export function renderBulkWhatsappMessage(input: {
   body: string;
   customerName: string;
@@ -82,8 +106,12 @@ export function renderBulkWhatsappMessage(input: {
     const bodyAlreadyGreets = new RegExp(`^\\s*${word}\\b`, "i").test(text);
     if (!bodyAlreadyGreets) {
       const greeting =
-        customerName && !hasNameToken ? `${word}, ${customerName}` : `${word},`;
+        customerName && !hasNameToken
+          ? formatBulkGreetingLine(word, customerName)
+          : `${word},`;
       text = `${greeting}\n\n${text}`;
+    } else {
+      text = rewriteGreetingLine(text, word, customerName);
     }
   } else if (customerName && !hasNameToken) {
     text = `${customerName}\n\n${text}`;

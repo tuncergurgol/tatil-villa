@@ -561,8 +561,8 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                   className="w-full rounded-xl border border-gray-200 px-3 py-2"
                 >
                   <option value="NONE">Yok</option>
-                  <option value="SAYIN">Sayın,</option>
-                  <option value="MERHABA">Merhaba,</option>
+                  <option value="SAYIN">Sayın Ad Soyad,</option>
+                  <option value="MERHABA">Merhaba Ad Soyad,</option>
                 </select>
               </label>
               <label className="flex items-center gap-2 pb-2 text-sm text-gray-700">
@@ -584,8 +584,8 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             </div>
             {useCustomerName ? (
               <p className="text-xs text-gray-500">
-                Gönderimde müşteri kaydındaki ad soyad yazılır. Ad yoksa, yalnızca telefon
-                varsa veya kayıt adı Misafir ise isim eklenmez.
+                Gönderimde müşteri kaydındaki ad soyad yazılır: Merhaba Ad Soyad,
+                Ad yoksa, yalnızca telefon varsa veya kayıt adı Misafir ise hitap Merhaba, olur.
               </p>
             ) : null}
 
