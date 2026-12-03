@@ -5,6 +5,8 @@ import {
   istanbulDateKey,
   optionsFollowUpMessage,
   priceReadyMessage,
+  seasonPriceReadyMessage,
+  seasonWatchYear,
   REMINDER_DECLINE_REPLY,
   REMINDER_POSTPONE_REPLY,
   reminderAtHour,
@@ -42,5 +44,15 @@ assert.match(optionsFollowUpMessage("abc", "first"), /incele|villalar|seçenek/i
 assert.match(optionsFollowUpMessage("abc", "week"), /\?/);
 assert.match(priceReadyMessage("Kaş"), /Kaş için fiyat bilgisi verildi/);
 assert.match(priceReadyMessage(""), /bölge için fiyat bilgisi verildi/);
+assert.equal(seasonWatchYear("season:2027"), "2027");
+assert.equal(seasonWatchYear("wait"), "");
+assert.equal(
+  seasonPriceReadyMessage(
+    "Faralya",
+    "2027",
+    "Hangi tarihlerde konaklamak istiyorsunuz."
+  ),
+  "Faralya için 2027 fiyatları girildi. Hangi tarihlerde konaklamak istiyorsunuz."
+);
 
 console.log("customer reminder smoke ok");

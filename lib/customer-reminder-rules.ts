@@ -165,3 +165,17 @@ export function priceReadyMessage(label: string) {
   const place = label.trim() || "bölge";
   return `Talep etmiş olduğunuz ${place} için fiyat bilgisi verildi. Hangi tarihlerden konaklamak istersiniz?`;
 }
+
+export function seasonWatchStage(year: string) {
+  return `season:${year}`;
+}
+
+export function seasonWatchYear(stage: string) {
+  const match = /^season:(\d{4})$/.exec(stage.trim());
+  return match?.[1] ?? "";
+}
+
+export function seasonPriceReadyMessage(place: string, year: string, question: string) {
+  const where = place.trim() || "bölge";
+  return `${where} için ${year} fiyatları girildi. ${question}`;
+}

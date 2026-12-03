@@ -8,12 +8,15 @@ import {
   followUpFitsBeforeStay,
   optionsFollowUpMessage,
   priceReadyMessage,
+  seasonPriceReadyMessage,
+  seasonWatchYear,
   REMINDER_DECLINE_REPLY,
   REMINDER_POSTPONE_REPLY,
   reminderAtHour,
   stayStillAhead,
 } from "@/lib/customer-reminder-rules";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
+import { buildFlowReply, resolveFlowStep } from "@/lib/tatil-assistant-flow";
 import type { AssistantSearchState } from "@/lib/tatil-assistant-types";
 import { dbDateToDateKey } from "@/lib/villa-period-calendar";
 
@@ -381,6 +384,57 @@ async function quotedStayHasPrice(input: {
   return villas.some((villa) => covered.get(villa.id)?.size === nights.length);
 }
 
+async function regionYearHasPrice(regionSlugs: string[], year: string) {
+  const start = `${year}-01-01`;
+  const endYear = String(Number(year) + 1);
+  const regionIds = new Set<string>();
+  for (const slug of regionSlugs) {
+    const ids = await getRegionIdsForFilter(slug);
+    ids?.forEach((id) => regionIds.add(id));
+  }
+  if (regionIds.size === 0) return false;
+  const day = await prisma.villaPricePeriodDay.findFirst({
+    where: {
+      nightlyPrice: { gt: 0 },
+      date: {
+        gte: new Date(`${start}T00:00:00.000Z`),
+        lt: new Date(`${endYear}-01-01T00:00:00.000Z`),
+      },
+      villa: { active: true, regionId: { in: [...regionIds] } },
+    },
+    select: { id: true },
+  });
+  return Boolean(day);
+}
+
+function seasonIntakeState(input: {
+  guestName: string;
+  guestPhone: string;
+  regionLabel: string;
+  regionSlugs: string[];
+  amenityLabel: string;
+  stored: AssistantSearchState;
+}): AssistantSearchState {
+  const slug = input.regionSlugs[0] || "";
+  const amenity = input.amenityLabel.trim();
+  return {
+    guestName: input.guestName || input.stored.guestName,
+    guestPhone: input.guestPhone,
+    phoneCollected: true,
+    helpAsked: true,
+    regionSlugs: input.regionSlugs,
+    regionTrail: input.stored.regionTrail ?? {
+      mahalle: { name: input.regionLabel || "bölge", slug },
+    },
+    amenityNames: amenity ? [amenity] : input.stored.amenityNames ?? [],
+    amenitiesCollected: true,
+    sentVillaIds: [],
+    siteKey: input.stored.siteKey,
+    publicDomain: input.stored.publicDomain,
+    publicBrand: input.stored.publicBrand,
+  };
+}
+
 function datesClearedState(state: AssistantSearchState): AssistantSearchState {
   const next: AssistantSearchState = { ...state, helpAsked: true, phoneCollected: true };
   delete next.checkIn;
@@ -401,12 +455,16 @@ export async function runPriceWatches() {
   });
   let sent = 0;
   for (const item of waiting) {
-    if (!item.regionSlugs.length || !item.checkIn || !item.checkOut) continue;
-    const ready = await quotedStayHasPrice({
-      regionSlugs: item.regionSlugs,
-      checkIn: item.checkIn,
-      checkOut: item.checkOut,
-    });
+    const seasonYear = seasonWatchYear(item.stage);
+    if (!item.regionSlugs.length) continue;
+    if (!seasonYear && (!item.checkIn || !item.checkOut)) continue;
+    const ready = seasonYear
+      ? await regionYearHasPrice(item.regionSlugs, seasonYear)
+      : await quotedStayHasPrice({
+          regionSlugs: item.regionSlugs,
+          checkIn: item.checkIn,
+          checkOut: item.checkOut,
+        });
     if (!ready) continue;
     const conversation = await prisma.tatilAssistantConversation.findUnique({
       where: { id: item.conversationId },
@@ -420,8 +478,31 @@ export async function runPriceWatches() {
       });
       continue;
     }
-    const place = item.villaLabel || item.regionLabel || "bölge";
-    const text = priceReadyMessage(place);
+    const place = seasonYear
+      ? item.regionLabel || "bölge"
+      : item.villaLabel || item.regionLabel || "bölge";
+    const stored = (conversation?.searchState ?? {}) as AssistantSearchState;
+    const searchState = seasonYear
+      ? seasonIntakeState({
+          guestName: item.guestName,
+          guestPhone: phone,
+          regionLabel: item.regionLabel,
+          regionSlugs: item.regionSlugs,
+          amenityLabel: item.villaLabel,
+          stored,
+        })
+      : datesClearedState({
+          ...stored,
+          guestPhone: phone,
+          regionSlugs: stored.regionSlugs?.length ? stored.regionSlugs : item.regionSlugs,
+        });
+    const text = seasonYear
+      ? seasonPriceReadyMessage(
+          place,
+          seasonYear,
+          buildFlowReply(resolveFlowStep(searchState), searchState)
+        )
+      : priceReadyMessage(place);
     try {
       const delivered = await deliverReminderText({
         id: item.id,
@@ -430,12 +511,6 @@ export async function runPriceWatches() {
         text,
       });
       if (!delivered) continue;
-      const stored = (conversation?.searchState ?? {}) as AssistantSearchState;
-      const searchState = datesClearedState({
-        ...stored,
-        guestPhone: phone,
-        regionSlugs: stored.regionSlugs?.length ? stored.regionSlugs : item.regionSlugs,
-      });
       await prisma.tatilAssistantConversation.update({
         where: { id: item.conversationId },
         data: {

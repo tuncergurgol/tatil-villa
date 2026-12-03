@@ -36,6 +36,10 @@ export function reminderStateLabel(row: {
   closedReason: string;
 }) {
   if (row.status !== "closed") {
+    if (row.kind === "price" && row.stage.startsWith("season:")) {
+      const year = row.stage.slice("season:".length);
+      return `${year} fiyatı girilince rezervasyon sorulacak`;
+    }
     if (row.kind === "price") return "Fiyat veya müsaitlik bekleniyor";
     if (row.status === "awaiting_reply") return "Hatırlatma gönderildi";
     if (row.stage === "week") return "Bir hafta sonra sorulacak";
