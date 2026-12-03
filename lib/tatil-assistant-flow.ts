@@ -70,6 +70,32 @@ export function isConversationGreeting(text: string) {
 export const POOL_HEATING_INCLUDED_REPLY =
   "Havuz Isıtma Bedeli Toplam Tutarın içine dahildir";
 
+export const STAY_DISSATISFACTION_REPLY = [
+  "Tatil deneyiminizin beklentilerinizi karşılamadığı için üzgünüz. Geri bildiriminiz için teşekkür ederiz. Tatilinizin memnuniyetsizlikle sonuçlanmasına üzüldük.",
+  "",
+  "Yeni bir tatil planınız olduğunda, beklentilerinize en uygun seçenekleri birlikte değerlendirmek isteriz. Aklınızdaki tarihleri ve nasıl bir tatil düşündüğünüzü bizimle paylaşın; size özel öneriler hazırlayalım.",
+].join("\n");
+
+/** Geçmiş tatilden memnuniyetsizlik. Tarih sorusuna düşmeden önce yanıtlanır. */
+export function isStayDissatisfaction(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length < 8) return false;
+  if (/memnun\s+olur|memnun\s+kalir|memnuniyetle/.test(folded)) return false;
+  return (
+    /memnun\s+kalma/.test(folded) ||
+    /hic\s+memnun/.test(folded) ||
+    folded.includes("memnuniyetsiz") ||
+    folded.includes("begenmed") ||
+    folded.includes("hayal kirik") ||
+    folded.includes("pisman") ||
+    folded.includes("olumsuz deneyim") ||
+    folded.includes("rezalet") ||
+    /berbat/.test(folded) ||
+    /kotu\s+(bir\s+)?tatil/.test(folded) ||
+    /tatil(im|imiz|iniz)?\s+(cok\s+)?kotu/.test(folded)
+  );
+}
+
 /** "Isıtma havuz fiyatı dahil mi" mevcut aramayı bozmadan yanıtlanır. */
 export function isPoolHeatingIncludedQuestion(text: string) {
   const folded = foldGreeting(text);
@@ -2772,6 +2798,15 @@ export function processFlowStep(
     return {
       handled: true,
       reply: POOL_HEATING_INCLUDED_REPLY,
+      state,
+      readyToSearch: false,
+    };
+  }
+
+  if (isStayDissatisfaction(userText) && !extractStayDates(userText)) {
+    return {
+      handled: true,
+      reply: STAY_DISSATISFACTION_REPLY,
       state,
       readyToSearch: false,
     };
