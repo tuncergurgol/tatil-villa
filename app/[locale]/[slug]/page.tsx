@@ -27,6 +27,7 @@ import {
 import {
   verifyUndocumentedVillaBookingAccessToken,
 } from "@/lib/undocumented-villa-booking-access";
+import { verifyGuestOfferToken } from "@/lib/guest-offer-link";
 import { hasVillaTourismDocument } from "@/lib/villa-document-types";
 import { localizeFaqContent } from "@/lib/i18n/faq-en-translations";
 import { localizeReviewContent } from "@/lib/i18n/review-en-translations";
@@ -53,6 +54,7 @@ interface PageProps {
     evcil?: string | string[];
     talep?: string | string[];
     rez?: string | string[];
+    teklif?: string | string[];
   }>;
 }
 
@@ -114,6 +116,11 @@ export default async function VillaDetailPage({
           }),
         };
 
+  const rawOfferToken = query.teklif;
+  const offerToken = Array.isArray(rawOfferToken)
+    ? rawOfferToken[0] ?? ""
+    : rawOfferToken ?? "";
+  const guestOffer = verifyGuestOfferToken(offerToken);
   const rawAccessToken = query.rez;
   const bookingAccessToken = Array.isArray(rawAccessToken)
     ? rawAccessToken[0] ?? ""
@@ -266,6 +273,7 @@ export default async function VillaDetailPage({
         initialBabies={initialGuests.babies}
         initialPets={initialGuests.pets}
         resumeBookingRequest={resumeBookingRequest}
+        guestOffer={guestOffer}
         bookingAccessToken={
           allowBookingAccess &&
           !hasVillaTourismDocument({

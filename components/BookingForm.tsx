@@ -93,6 +93,8 @@ interface BookingFormProps {
   bookingAccessToken?: string;
   /** Üye girişinden dönüşte talep modalını otomatik aç */
   resumeBookingRequest?: boolean;
+  /** WhatsApp teklif linkindeki sadakat indirimi */
+  guestOffer?: { rate: number; label: string } | null;
   villaSummary: {
     name: string;
     slug: string;
@@ -189,6 +191,7 @@ export default function BookingForm({
   heatedPools = [],
   bookingAccessToken,
   resumeBookingRequest = false,
+  guestOffer = null,
   villaSummary,
   calendarDays = [],
   allowPrepaymentOption = true,
@@ -340,29 +343,35 @@ export default function BookingForm({
 
   const memberDiscountAmount = memberBenefits?.autoDiscount?.amount ?? 0;
   const memberDiscountLabel = memberBenefits?.autoDiscount?.label ?? "";
+  const offerDiscountAmount =
+    guestOffer && quote?.valid
+      ? Math.round((quote.accommodationTotal * guestOffer.rate) / 100)
+      : 0;
+  const shownDiscount = Math.max(memberDiscountAmount, offerDiscountAmount);
+  const shownDiscountLabel =
+    memberDiscountAmount > offerDiscountAmount
+      ? memberDiscountLabel
+      : guestOffer?.label || memberDiscountLabel;
 
   const displayTotals = useMemo(() => {
     if (!pricingTotals || !quote?.valid) return null;
-    if (memberDiscountAmount <= 0) return pricingTotals;
+    if (shownDiscount <= 0) return pricingTotals;
     const prepaymentAmount =
       computePrepaymentAmount(
         quote.accommodationTotal,
         0,
         quote.prepaymentRate,
-        memberDiscountAmount,
+        shownDiscount,
         pricingTotals.prepaymentAmount
       ) ?? pricingTotals.prepaymentAmount;
-    const grandTotal = Math.max(
-      0,
-      pricingTotals.grandTotal - memberDiscountAmount
-    );
+    const grandTotal = Math.max(0, pricingTotals.grandTotal - shownDiscount);
     return {
       ...pricingTotals,
       grandTotal,
       prepaymentAmount,
       checkInPayment: Math.max(0, grandTotal - prepaymentAmount),
     };
-  }, [memberDiscountAmount, pricingTotals, quote]);
+  }, [shownDiscount, pricingTotals, quote]);
 
   useEffect(() => {
     if (!quote?.valid || quote.accommodationTotal <= 0) {
@@ -737,7 +746,7 @@ export default function BookingForm({
               <p className="mt-1 text-[15px] font-bold leading-tight text-slate-900">
                 {t("nightsTotal", { nights: quote.nights })}
                 <span className="mx-1.5 font-semibold text-slate-400">·</span>
-                {memberDiscountAmount > 0 ? (
+                {shownDiscount > 0 ? (
                   <>
                     {t("total")}{" "}
                     <span className="text-emerald-600">
@@ -753,7 +762,7 @@ export default function BookingForm({
                       exchangeRates={exchangeRates}
                     />
                     <span className="mt-0.5 block text-[11px] font-semibold text-teal-700">
-                      {t("discountApplied", { label: memberDiscountLabel })}
+                      {t("discountApplied", { label: shownDiscountLabel })}
                     </span>
                   </>
                 ) : (
@@ -779,7 +788,20 @@ export default function BookingForm({
                 {quote?.invalidReason ?? t("selectDatesToCalculate")}
               </p>
             )}
-            {quote?.valid && memberBenefits && !memberBenefits.loggedIn ? (
+            {quote?.valid ? (
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                Konaklama{" "}
+                {quote.accommodationTotal.toLocaleString(localeToBcp47(locale))}{" "}
+                {quote.currency}
+                {quote.cleaningFee > 0
+                  ? ` · Temizlik ${quote.cleaningFee.toLocaleString(localeToBcp47(locale))} ${quote.currency}`
+                  : ""}
+                {shownDiscount > 0
+                  ? ` · ${shownDiscountLabel} −${shownDiscount.toLocaleString(localeToBcp47(locale))} ${quote.currency}`
+                  : ""}
+              </p>
+            ) : null}
+            {quote?.valid && memberBenefits && !memberBenefits.loggedIn && offerDiscountAmount <= 0 ? (
               <p className="mt-1 text-[11px] font-medium text-amber-800">
                 {t("memberLoginDiscount")}
               </p>
@@ -1017,18 +1039,23 @@ export default function BookingForm({
           checkOut={checkOut}
           quote={{
             ...quote,
-            total: displayTotals?.grandTotal ?? pricingTotals?.grandTotal ?? quote.total,
+            total: pricingTotals?.grandTotal ?? quote.total,
             prepaymentAmount:
-              displayTotals?.prepaymentAmount ??
-              pricingTotals?.prepaymentAmount ??
-              quote.prepaymentAmount,
+              pricingTotals?.prepaymentAmount ?? quote.prepaymentAmount,
             checkInPayment:
-              displayTotals?.checkInPayment ??
-              pricingTotals?.checkInPayment ??
-              quote.checkInPayment,
+              pricingTotals?.checkInPayment ?? quote.checkInPayment,
           }}
           brandName={brandName}
           memberBenefits={memberBenefits}
+          offerDiscount={
+            offerDiscountAmount > 0 && offerDiscountAmount >= memberDiscountAmount
+              ? {
+                  amount: offerDiscountAmount,
+                  label: guestOffer?.label || shownDiscountLabel,
+                  agencyDiscountRate: guestOffer?.rate ?? 0,
+                }
+              : null
+          }
           allowPrepaymentOption={allowPrepaymentOption}
           allowFullPaymentOption={allowFullPaymentOption}
         />

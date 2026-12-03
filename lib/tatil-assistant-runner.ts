@@ -1,5 +1,12 @@
 import { findCustomerByPhone } from "@/lib/customer-crm";
-import { isActiveLoyaltyMemberPhone } from "@/lib/queries/customer-lookup";
+import {
+  isActiveLoyaltyMemberPhone,
+  lookupCustomerByPhone,
+} from "@/lib/queries/customer-lookup";
+import {
+  createGuestOfferToken,
+  loyaltyDiscountLabel,
+} from "@/lib/guest-offer-link";
 import { prisma } from "@/lib/db";
 import {
   searchAvailability,
@@ -294,6 +301,21 @@ async function describeAssistantSearch(state: AssistantSearchState) {
   });
 }
 
+async function resolveAssistantGuestDiscount(phone?: string | null) {
+  const value = phone?.trim() ?? "";
+  if (!value) return null;
+  const customer = await lookupCustomerByPhone(value);
+  if (!customer || customer.loyaltyDiscountRate <= 0) return null;
+  return {
+    rate: customer.loyaltyDiscountRate,
+    label: loyaltyDiscountLabel(customer.loyaltyDiscountRate),
+    token: createGuestOfferToken({
+      phone: value,
+      rate: customer.loyaltyDiscountRate,
+    }),
+  };
+}
+
 async function deliverAssistantOffers(input: {
   searchState: AssistantSearchState;
   phone?: string;
@@ -471,12 +493,16 @@ async function deliverAssistantOffers(input: {
     domain,
   });
 
+  const guestDiscount = await resolveAssistantGuestDiscount(
+    phone || searchState.guestPhone
+  );
   const messages = offerBatch.map((item) =>
     formatAssistantVillaOfferMessage(item, {
       domain,
       guestName: searchState.guestName,
       adults: item.partySize,
       brand,
+      discount: guestDiscount,
     })
   );
   const looking = await describeAssistantSearch(searchState);

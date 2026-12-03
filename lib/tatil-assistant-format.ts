@@ -1,4 +1,8 @@
 import { sanitizePublicBookingDomain } from "@/lib/booking-site-brand";
+import {
+  appendGuestOfferParam,
+  loyaltyDiscountAmount,
+} from "@/lib/guest-offer-link";
 import type { AvailabilitySearchResultItem } from "@/lib/queries/availability-search";
 import {
   appendUndocumentedBookingAccessParam,
@@ -169,6 +173,10 @@ export function formatAssistantVillasForChat(
     .map((item) => formatAssistantVillaSummary(item, domain));
 }
 
+function moneyTl(amount: number) {
+  return `${Math.round(amount).toLocaleString("tr-TR")} TL`;
+}
+
 export function formatAssistantVillaOfferMessage(
   item: AvailabilitySearchResultItem,
   options?: {
@@ -176,22 +184,37 @@ export function formatAssistantVillaOfferMessage(
     guestName?: string | null;
     adults?: number;
     brand?: string;
+    discount?: { rate: number; label: string; token?: string } | null;
   }
 ) {
   const greeting = options?.guestName?.trim()
     ? `Merhaba ${options.guestName.trim()},`
     : "Merhaba,";
-  const total = `${Math.round(item.quote.total).toLocaleString("tr-TR")} TL`;
-  const url = withGuestBookingAccess(
-    buildAssistantVillaPublicUrl(
-      options?.domain,
-      item.slug,
-      item.checkIn,
-      item.checkOut,
-      options?.adults
+  const discountRate = options?.discount?.rate ?? 0;
+  const discountAmount = loyaltyDiscountAmount(item.quote.accommodationTotal, discountRate);
+  const payable = Math.max(0, item.quote.total - discountAmount);
+  const url = appendGuestOfferParam(
+    withGuestBookingAccess(
+      buildAssistantVillaPublicUrl(
+        options?.domain,
+        item.slug,
+        item.checkIn,
+        item.checkOut,
+        options?.adults
+      ),
+      item
     ),
-    item
+    options?.discount?.token ?? ""
   );
+  const detailLines = [
+    `Konaklama: ${moneyTl(item.quote.accommodationTotal)}`,
+    ...(item.quote.cleaningFee > 0
+      ? [`Temizlik: ${moneyTl(item.quote.cleaningFee)}`]
+      : []),
+    ...(discountAmount > 0
+      ? [`${options?.discount?.label || "Sadakat indirimi"}: ${moneyTl(discountAmount)}`]
+      : []),
+  ];
 
   return [
     greeting,
@@ -201,7 +224,8 @@ export function formatAssistantVillaOfferMessage(
     `Çıkış: ${item.checkOut}`,
     `Gece: ${item.quote.nights}`,
     ...(options?.adults ? [`Kişi: ${options.adults}`] : []),
-    `Toplam: ${total}`,
+    ...detailLines,
+    `Toplam: ${moneyTl(payable)}`,
     "",
     url,
     "",

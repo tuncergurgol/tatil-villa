@@ -85,6 +85,11 @@ type PreReservationModalProps = {
   quote: StayQuote;
   brandName?: string;
   memberBenefits?: PreReservationMemberBenefits | null;
+  offerDiscount?: {
+    amount: number;
+    label: string;
+    agencyDiscountRate?: number;
+  } | null;
   allowPrepaymentOption?: boolean;
   allowFullPaymentOption?: boolean;
 };
@@ -177,6 +182,7 @@ export default function PreReservationModal({
   quote,
   brandName = "tatildeyiz",
   memberBenefits = null,
+  offerDiscount = null,
   allowPrepaymentOption = true,
   allowFullPaymentOption = false,
 }: PreReservationModalProps) {
@@ -237,7 +243,13 @@ export default function PreReservationModal({
       });
       setLoginRedirectHref(`/uye?redirect=${encodeURIComponent(returnPath)}`);
     }
-    if (memberBenefits && !memberBenefits.loggedIn) {
+    const memberOffer = memberBenefits?.autoDiscount;
+    const linkOffer = offerDiscount && offerDiscount.amount > 0 ? offerDiscount : null;
+    const chosen =
+      memberOffer && (!linkOffer || memberOffer.amount >= linkOffer.amount)
+        ? memberOffer
+        : linkOffer;
+    if (memberBenefits && !memberBenefits.loggedIn && !chosen) {
       setLoginPromoOpen(true);
     } else {
       setLoginPromoOpen(false);
@@ -247,15 +259,18 @@ export default function PreReservationModal({
       setGuestEmail(memberBenefits.guest.email);
       setGuestPhone(memberBenefits.guest.phone);
     }
-    if (memberBenefits?.autoDiscount) {
-      const discount = memberBenefits.autoDiscount;
+    if (chosen) {
       setHasCoupon(true);
-      setCouponDiscountAmount(discount.amount);
-      setCouponCode(discount.couponCode ?? "");
-      setLoyaltyVoucherId(discount.loyaltyVoucherId ?? "");
-      setCouponBalanceAmount(discount.couponBalanceAmount ?? 0);
-      setMemberDiscountLabel(discount.label);
-      setAgencyDiscountRate(discount.agencyDiscountRate ?? 0);
+      setCouponDiscountAmount(chosen.amount);
+      setCouponCode("couponCode" in chosen ? chosen.couponCode ?? "" : "");
+      setLoyaltyVoucherId(
+        "loyaltyVoucherId" in chosen ? chosen.loyaltyVoucherId ?? "" : ""
+      );
+      setCouponBalanceAmount(
+        "couponBalanceAmount" in chosen ? chosen.couponBalanceAmount ?? 0 : 0
+      );
+      setMemberDiscountLabel(chosen.label);
+      setAgencyDiscountRate(chosen.agencyDiscountRate ?? 0);
       setCouponError(null);
     } else if (memberBenefits?.loggedIn) {
       setHasCoupon(false);
@@ -266,7 +281,7 @@ export default function PreReservationModal({
       setMemberDiscountLabel("");
       setAgencyDiscountRate(0);
     }
-  }, [open, memberBenefits, checkIn, checkOut, guests]);
+  }, [open, memberBenefits, offerDiscount, checkIn, checkOut, guests]);
 
   useEffect(() => {
     if (!open || memberBenefits?.loggedIn) {
@@ -603,7 +618,7 @@ export default function PreReservationModal({
                 {couponError ? (
                   <p className="mt-2 text-xs text-red-600">{couponError}</p>
                 ) : null}
-                {!memberBenefits?.loggedIn ? (
+                {!memberBenefits?.loggedIn && !offerDiscount ? (
                   <button
                     type="button"
                     onClick={() => setLoginPromoOpen(true)}
@@ -663,7 +678,7 @@ export default function PreReservationModal({
               {returningGuest ? (
                 <div className="mt-3 space-y-2">
                   <ReturningGuestBanner match={returningGuest} />
-                  {returningGuest.applyDiscount && !memberBenefits?.loggedIn ? (
+                  {returningGuest.applyDiscount && !memberBenefits?.loggedIn && !offerDiscount ? (
                     <Link
                       href={loginRedirectHref}
                       className="block rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
