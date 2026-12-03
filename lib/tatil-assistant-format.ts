@@ -5,6 +5,19 @@ import {
 } from "@/lib/guest-offer-link";
 import type { AvailabilitySearchResultItem } from "@/lib/queries/availability-search";
 import {
+  STAY_OPTIONAL_FEE_OPTIONS,
+  STAY_PERIOD_POOL_OPTIONAL_FEE_KEYS,
+  positiveFee,
+  resolveExtraBedFeeAmount,
+  resolveOptionalFeeAmount,
+  resolveOverCapacityGuests,
+  resolvePoolHeatingStayAmount,
+  shouldUsePeriodPoolOptionalFees,
+  type HeatedPoolOption,
+  type StayOptionalFeeKey,
+  type StayPeriodFees,
+} from "@/lib/stay-period-fees";
+import {
   appendUndocumentedBookingAccessParam,
   createUndocumentedVillaBookingAccessToken,
 } from "@/lib/undocumented-villa-booking-access";
@@ -177,6 +190,108 @@ function moneyTl(amount: number) {
   return `${Math.round(amount).toLocaleString("tr-TR")} TL`;
 }
 
+export type AssistantOfferPriceDetail = {
+  fees?: StayPeriodFees | null;
+  heatedPools?: HeatedPoolOption[];
+  baseCapacity?: number;
+  children?: number;
+  pets?: number;
+};
+
+function stayPriceLines(input: {
+  nights: number;
+  accommodationTotal: number;
+  cleaningFee: number;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  discountAmount: number;
+  discountLabel: string;
+  detail?: AssistantOfferPriceDetail | null;
+}) {
+  const fees = input.detail?.fees;
+  const heatedPools = input.detail?.heatedPools ?? [];
+  const adults = input.adults;
+  const children = input.detail?.children ?? 0;
+  const pets = input.detail?.pets ?? 0;
+  const baseCapacity = input.detail?.baseCapacity ?? 0;
+  const usePeriodPoolFees = shouldUsePeriodPoolOptionalFees(heatedPools);
+  const lines = [
+    "Fiyat detayları aşağıdaki gibidir:",
+    `KONAKLAMA BEDELİ (${input.nights} GECE): ${moneyTl(input.accommodationTotal)}`,
+  ];
+  let extras = 0;
+
+  if (input.cleaningFee > 0) {
+    lines.push(`TEMİZLİK ÜCRETİ: ${moneyTl(input.cleaningFee)}`);
+  }
+
+  const petCleaning = pets > 0 ? positiveFee(fees?.petCleaningFee) : 0;
+  if (petCleaning > 0) {
+    extras += petCleaning;
+    lines.push(`EVCİL HAYVAN TEMİZLİK BEDELİ: ${moneyTl(petCleaning)}`);
+  }
+
+  const extraBedTotal = resolveExtraBedFeeAmount({
+    overCapacityGuests: resolveOverCapacityGuests(adults, children, baseCapacity),
+    nights: input.nights,
+    unitFee: positiveFee(fees?.extraBedFee),
+  });
+  if (extraBedTotal > 0) {
+    extras += extraBedTotal;
+    lines.push(`EK YATAK BEDELİ: ${moneyTl(extraBedTotal)}`);
+  }
+
+  if (fees) {
+    for (const option of STAY_OPTIONAL_FEE_OPTIONS) {
+      if (
+        !usePeriodPoolFees &&
+        STAY_PERIOD_POOL_OPTIONAL_FEE_KEYS.has(option.key)
+      ) {
+        continue;
+      }
+      const amount = resolveOptionalFeeAmount(
+        option.key as StayOptionalFeeKey,
+        positiveFee(fees[option.key]),
+        input.nights
+      );
+      if (amount <= 0) continue;
+      extras += amount;
+      lines.push(
+        `${option.label.toLocaleUpperCase("tr-TR")}: ${moneyTl(amount)}`
+      );
+    }
+  }
+
+  if (!usePeriodPoolFees && input.checkIn && input.checkOut) {
+    for (const pool of heatedPools) {
+      const pricing = resolvePoolHeatingStayAmount({
+        periods: pool.periods,
+        checkIn: input.checkIn,
+        checkOut: input.checkOut,
+      });
+      if (pricing.total <= 0) continue;
+      extras += pricing.total;
+      const poolName = pool.name.toLocaleUpperCase("tr-TR");
+      lines.push(`HAVUZ ISITMA (${poolName}): ${moneyTl(pricing.total)}`);
+    }
+  }
+
+  if (input.discountAmount > 0) {
+    const label = (input.discountLabel || "Sadakat indirimi").toLocaleUpperCase(
+      "tr-TR"
+    );
+    lines.push(`${label}: ${moneyTl(input.discountAmount)}`);
+  }
+
+  const payable = Math.max(
+    0,
+    input.accommodationTotal + input.cleaningFee + extras - input.discountAmount
+  );
+  lines.push(`TOPLAM: ${moneyTl(payable)}`);
+  return lines;
+}
+
 export function formatAssistantVillaOfferMessage(
   item: AvailabilitySearchResultItem,
   options?: {
@@ -185,14 +300,17 @@ export function formatAssistantVillaOfferMessage(
     adults?: number;
     brand?: string;
     discount?: { rate: number; label: string; token?: string } | null;
+    priceDetail?: AssistantOfferPriceDetail | null;
   }
 ) {
   const greeting = options?.guestName?.trim()
     ? `Merhaba ${options.guestName.trim()},`
     : "Merhaba,";
   const discountRate = options?.discount?.rate ?? 0;
-  const discountAmount = loyaltyDiscountAmount(item.quote.accommodationTotal, discountRate);
-  const payable = Math.max(0, item.quote.total - discountAmount);
+  const discountAmount = loyaltyDiscountAmount(
+    item.quote.accommodationTotal,
+    discountRate
+  );
   const url = appendGuestOfferParam(
     withGuestBookingAccess(
       buildAssistantVillaPublicUrl(
@@ -206,15 +324,17 @@ export function formatAssistantVillaOfferMessage(
     ),
     options?.discount?.token ?? ""
   );
-  const detailLines = [
-    `Konaklama: ${moneyTl(item.quote.accommodationTotal)}`,
-    ...(item.quote.cleaningFee > 0
-      ? [`Temizlik: ${moneyTl(item.quote.cleaningFee)}`]
-      : []),
-    ...(discountAmount > 0
-      ? [`${options?.discount?.label || "Sadakat indirimi"}: ${moneyTl(discountAmount)}`]
-      : []),
-  ];
+  const detailLines = stayPriceLines({
+    nights: item.quote.nights,
+    accommodationTotal: item.quote.accommodationTotal,
+    cleaningFee: item.quote.cleaningFee,
+    checkIn: item.checkIn,
+    checkOut: item.checkOut,
+    adults: options?.adults ?? 0,
+    discountAmount,
+    discountLabel: options?.discount?.label || "Sadakat indirimi",
+    detail: options?.priceDetail,
+  });
 
   return [
     greeting,
@@ -224,8 +344,8 @@ export function formatAssistantVillaOfferMessage(
     `Çıkış: ${item.checkOut}`,
     `Gece: ${item.quote.nights}`,
     ...(options?.adults ? [`Kişi: ${options.adults}`] : []),
+    "",
     ...detailLines,
-    `Toplam: ${moneyTl(payable)}`,
     "",
     url,
     "",

@@ -35,6 +35,7 @@ import {
   syncReminderFromAssistantTurn,
 } from "@/lib/customer-reminders";
 import { createAssistantPublicShareLink } from "@/lib/tatil-assistant-share";
+import { resolveVillaStayQuote } from "@/lib/queries/villa-stay-quote";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
 import { isGenericPoolRequestName } from "@/lib/villa-pool-amenities";
 import {
@@ -496,13 +497,34 @@ async function deliverAssistantOffers(input: {
   const guestDiscount = await resolveAssistantGuestDiscount(
     phone || searchState.guestPhone
   );
-  const messages = offerBatch.map((item) =>
+  const priceDetails = await Promise.all(
+    offerBatch.map(async (item) => {
+      try {
+        const resolved = await resolveVillaStayQuote(
+          item.id,
+          item.checkIn,
+          item.checkOut
+        );
+        if (!resolved) return null;
+        return {
+          fees: resolved.periodFees,
+          heatedPools: resolved.heatedPools,
+          baseCapacity: resolved.baseCapacity,
+          children: searchState.children ?? 0,
+        };
+      } catch {
+        return null;
+      }
+    })
+  );
+  const messages = offerBatch.map((item, index) =>
     formatAssistantVillaOfferMessage(item, {
       domain,
       guestName: searchState.guestName,
       adults: item.partySize,
       brand,
       discount: guestDiscount,
+      priceDetail: priceDetails[index],
     })
   );
   const looking = await describeAssistantSearch(searchState);
