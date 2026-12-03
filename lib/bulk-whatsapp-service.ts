@@ -14,6 +14,7 @@ import { sendCustomerNotificationWhatsApp } from "@/lib/whatsapp-delivery";
 import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
 import { isBlacklistedContact } from "@/lib/customer-blacklist";
 import { BLACKLIST_TAG_NAMES } from "@/lib/customer-crm-channels";
+import { findCustomerByPhone } from "@/lib/customer-crm";
 
 type CampaignConfig = {
   title: string;
@@ -129,6 +130,45 @@ export async function getBulkWhatsappRecipients(
     if (aNamed !== bNamed) return aNamed - bNamed;
     return a.customerName.localeCompare(b.customerName, "tr");
   });
+}
+
+async function bookingGuestName(phone: string) {
+  const digits = normalizeTurkishPhoneDigits(phone);
+  if (digits.length < 10) return "";
+  const tail = digits.slice(-10);
+  const rows = await prisma.$queryRaw<Array<{ guestName: string }>>`
+    SELECT "guestName"
+    FROM "Booking"
+    WHERE right(regexp_replace("guestPhone", '\\D', '', 'g'), 10) = ${tail}
+    ORDER BY "checkIn" DESC
+    LIMIT 5
+  `;
+  for (const row of rows) {
+    const name = messageCustomerName(row.guestName, true);
+    if (name) return name;
+  }
+  return "";
+}
+
+/** Kayıttaki gerçek ad. "Misafir" yer tutucusu hitaba yazılmaz. */
+export async function resolveBulkGreetingName(phone: string, storedName = "") {
+  const stored = messageCustomerName(storedName, true);
+  if (stored) return stored;
+
+  const customer = await findCustomerByPhone(phone);
+  const fromCustomer = messageCustomerName(customer?.fullName ?? "", true);
+  if (fromCustomer) return fromCustomer;
+
+  if (customer) {
+    const member = await prisma.memberAccount.findUnique({
+      where: { customerId: customer.id },
+      select: { fullName: true },
+    });
+    const fromMember = messageCustomerName(member?.fullName ?? "", true);
+    if (fromMember) return fromMember;
+  }
+
+  return bookingGuestName(phone);
 }
 
 export async function createBulkWhatsappCampaign(
@@ -291,9 +331,13 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
     };
   }
 
+  const customerName = await resolveBulkGreetingName(
+    nextMessage.phone,
+    nextMessage.customerName
+  );
   const renderedBody = renderBulkWhatsappMessage({
     body: campaign.messageBody,
-    customerName: nextMessage.customerName,
+    customerName,
     salutation: campaign.salutation,
     appendTimestamp: campaign.appendTimestamp,
     useCustomerName: campaign.useCustomerName,

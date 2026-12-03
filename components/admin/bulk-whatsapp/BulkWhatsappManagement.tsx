@@ -584,8 +584,8 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             </div>
             {useCustomerName ? (
               <p className="text-xs text-gray-500">
-                Gönderimde müşteri listesindeki ad soyad yazılır. Kayıtta ad yerine yalnızca
-                telefon varsa isim eklenmez.
+                Gönderimde müşteri kaydındaki ad soyad yazılır. Ad yoksa, yalnızca telefon
+                varsa veya kayıt adı Misafir ise isim eklenmez.
               </p>
             ) : null}
 
@@ -1010,7 +1010,8 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <h3 className="text-lg font-semibold text-gray-900">Test gönderimi</h3>
             <p className="mt-1 text-sm text-gray-500">
-              Hazırlanan mesajdan 1 adet, yazdığınız WhatsApp numarasına gider.
+              Hazırlanan mesajdan 1 adet, yazdığınız WhatsApp numarasına gider. Müşteri
+              adını kullan açıksa hitap, bu numaradaki kayıtlı ad soyad olur.
             </p>
             <label className="mt-4 block text-sm">
               <span className="mb-1 block font-medium text-gray-700">WhatsApp numarası</span>

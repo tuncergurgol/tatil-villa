@@ -239,9 +239,11 @@ export async function sendBulkWhatsappTestAction(input: {
     return { error: "Bu numara kara listede, test mesajı gönderilmedi" };
   }
 
+  const { resolveBulkGreetingName } = await import("@/lib/bulk-whatsapp-service");
+  const customerName = await resolveBulkGreetingName(phone);
   const text = renderBulkWhatsappMessage({
     body: input.messageBody,
-    customerName: "Misafir",
+    customerName,
     salutation: input.salutation,
     appendTimestamp: input.appendTimestamp,
     useCustomerName: input.useCustomerName,

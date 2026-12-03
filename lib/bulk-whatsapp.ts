@@ -44,9 +44,18 @@ export function messageCustomerName(raw: string, useCustomerName: boolean): stri
   if (!useCustomerName) return "";
   const name = raw.trim();
   if (!name) return "";
+  const folded = name.toLocaleLowerCase("tr-TR");
+  if (
+    folded === "misafir" ||
+    folded === "misafir adı" ||
+    folded === "değerli misafirimiz"
+  ) {
+    return "";
+  }
   const digits = name.replace(/\D/g, "");
   const letters = name.replace(/[\d\s+\-().]/g, "");
   if (digits.length >= 8 && letters.length < 2) return "";
+  if (letters.length < 2) return "";
   return name;
 }
 
