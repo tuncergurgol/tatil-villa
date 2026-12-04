@@ -3,6 +3,8 @@ import {
   buildInferredConfirm,
   extractRelativeStay,
   extractShorthandParty,
+  PLANNING_PAUSE_REPLIES,
+  isPlanningPause,
   processFlowStep,
   setAssistantRegionCatalog,
 } from "../lib/tatil-assistant-flow";
@@ -261,5 +263,54 @@ if (statedNights.handled) {
   assert.equal(statedNights.state.awaitingNights, false);
   assert.match(statedNights.reply, /Kaç kişilik/);
 }
+
+const dateAsk: AssistantSearchState = {
+  guestName: "Ayse Yilmaz",
+  helpAsked: true,
+  guestPhone: "+905433301620",
+  phoneCollected: true,
+};
+const pausing = processFlowStep("Şimdilik düşünmüyoruz", dateAsk);
+assert.equal(pausing.handled, true);
+if (pausing.handled) {
+  assert.equal(pausing.reply, PLANNING_PAUSE_REPLIES.inviting);
+  assert.equal(pausing.readyToSearch, false);
+  assert.equal(pausing.state.checkIn, undefined);
+  assert.doesNotMatch(pausing.reply, /Hangi tarihlerde|Tarihi tam anlayamadım/);
+}
+
+const pausingSoft = processFlowStep(
+  "Şimdilik düşünmüyoruz bakalım",
+  dateAsk,
+  undefined,
+  new Date(),
+  { hasPriorStay: true }
+);
+assert.equal(pausingSoft.handled, true);
+if (pausingSoft.handled) {
+  assert.equal(pausingSoft.reply, PLANNING_PAUSE_REPLIES.open);
+  assert.equal(pausingSoft.readyToSearch, false);
+}
+
+const pausingKnown = processFlowStep(
+  "Şimdilik düşünmüyoruz",
+  dateAsk,
+  undefined,
+  new Date(),
+  { hasPriorStay: true }
+);
+assert.equal(pausingKnown.handled, true);
+if (pausingKnown.handled) assert.equal(pausingKnown.reply, PLANNING_PAUSE_REPLIES.warm);
+
+const pausingShort = processFlowStep("Şimdilik yok", dateAsk);
+assert.equal(pausingShort.handled, true);
+if (pausingShort.handled) assert.equal(pausingShort.reply, PLANNING_PAUSE_REPLIES.short);
+
+const pausingDate = processFlowStep("Tarihimiz belli değil", dateAsk);
+assert.equal(pausingDate.handled, true);
+if (pausingDate.handled) assert.equal(pausingDate.reply, PLANNING_PAUSE_REPLIES.discount);
+
+assert.equal(isPlanningPause("villa düşünüyoruz"), false);
+assert.equal(isPlanningPause("Sadece Villa mı"), false);
 
 console.log("assistant relative stay smoke ok");

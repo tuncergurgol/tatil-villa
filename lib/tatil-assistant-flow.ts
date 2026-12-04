@@ -109,6 +109,51 @@ function isShortThanks(text: string) {
   return /tesekkur|sagol|eyvallah/.test(folded);
 }
 
+export const PLANNING_PAUSE_REPLIES = {
+  short:
+    "Tabii, elbette 😊 İleride tatil planınız netleşirse size yardımcı olmaktan memnuniyet duyarız. Size özel indirimlerden de yararlanabilirsiniz. Planınız oluştuğunda bize yazmanız yeterli.",
+  inviting:
+    "Anlıyorum, henüz karar vermemiş olabilirsiniz 😊 Planlarınız netleştiğinde konaklama seçeneklerini birlikte değerlendirebiliriz. Konaklamanıza özel indirimler de mevcut; uygun tarih ve villaları sizin için memnuniyetle araştırırız.",
+  discount:
+    "Elbette, ne zaman isterseniz 😊 Aklınızda bir tarih oluşursa bize yazın; size uygun villa seçeneklerini paylaşalım. İndirimlerinden yararlanma fırsatınız da olabilir.",
+  warm:
+    "Tabii 😊 Şimdilik plan yapmıyor olabilirsiniz. Fikriniz değişirse ya da tarihlerinizi netleştirirseniz size yardımcı olmaktan mutluluk duyarız. Önceki konaklamanız sayesinde size özel indirimleri de kontrol edebiliriz.",
+  open:
+    "Anlıyorum, hiç sorun değil 😊 Tatil planınız netleştiğinde bize dilediğiniz zaman ulaşabilirsiniz. Hem size uygun seçenekleri bulur hem de önceki konaklamanıza tanımlı olabilecek indirimi kontrol ederiz.",
+} as const;
+
+const PLANNING_PAUSE_RE =
+  /dusunmuyor|dusunmeyiz|dusunmeyeceg|simdilik\s+dusun|biraz\s+dusun|dusunecegiz|karar\s+ver(e)?medik|henuz\s+karar|emin\s+degiliz|simdilik\s+(yok|istem|bakm|gerek|olmaz|kalsin|erken|plan)|simdilik\s+boyle|(sonra|ileride)\s+(bakariz|bakarim|konusuruz|yazariz|dusunuruz)|henuz\s+erken|tarih\w{0,8}\s+(yok|belli degil|net degil|bilmiyoruz|bilmiyorum)|ne zaman belli degil/;
+
+/** "Şimdilik düşünmüyoruz" tarih veya yer sorusu değildir. */
+export function isPlanningPause(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length > 160 || /\d/.test(text)) return false;
+  if (!PLANNING_PAUSE_RE.test(folded)) return false;
+  if (extractStayDates(text) || extractGuestCounts(text).length > 0) return false;
+  if (extractPartyComposition(text) || regionHitsInText(text).length > 0) return false;
+  if (extractAmenityNames(text).length > 0) return false;
+  return true;
+}
+
+/**
+ * Önceki konaklamada samimi veya baskısız kapanış.
+ * Tarih belirsizse indirimi hafifçe söyler, kararsızlığa davetkâr, kısa ertelemeye nazik cevap verir.
+ */
+export function planningPauseReply(text: string, hasPriorStay: boolean) {
+  const folded = foldGreeting(text);
+  const soft = /bakalim|belki|acele yok|emin degil/.test(folded);
+  const dateGap =
+    /tarih\w{0,8}\s+(yok|belli degil|net degil|bilmiyoruz|bilmiyorum)|ne zaman belli degil/.test(
+      folded
+    );
+  const undecided = /dusun|karar|emin degil|bakalim|belki/.test(folded);
+  if (hasPriorStay) return soft ? PLANNING_PAUSE_REPLIES.open : PLANNING_PAUSE_REPLIES.warm;
+  if (dateGap) return PLANNING_PAUSE_REPLIES.discount;
+  if (undecided) return PLANNING_PAUSE_REPLIES.inviting;
+  return PLANNING_PAUSE_REPLIES.short;
+}
+
 /** Geçmiş tatilden memnuniyetsizlik. Tarih sorusuna düşmeden önce yanıtlanır. */
 export function isStayDissatisfaction(text: string) {
   const folded = foldGreeting(text);
@@ -2819,7 +2864,8 @@ export function processFlowStep(
   userText: string,
   state: AssistantSearchState,
   previousUserText?: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  context: { hasPriorStay?: boolean } = {}
 ): FlowAdvanceResult {
   if (isConversationGreeting(userText)) {
     const nextState = restartedConversationState(state);
@@ -2849,6 +2895,15 @@ export function processFlowStep(
     return {
       handled: true,
       reply: STAY_DISSATISFACTION_REPLY,
+      state,
+      readyToSearch: false,
+    };
+  }
+
+  if (isPlanningPause(userText)) {
+    return {
+      handled: true,
+      reply: planningPauseReply(userText, Boolean(context.hasPriorStay)),
       state,
       readyToSearch: false,
     };

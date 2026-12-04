@@ -52,6 +52,7 @@ import {
   usablePersonName,
   buildFlowReply,
   extractGuestPhone,
+  isPlanningPause,
   processFlowStep,
   resolveFlowStep,
   setAssistantFeatureCatalog,
@@ -818,7 +819,27 @@ export async function processAssistantMessage(
     }
   }
   const previousUserText = history.length ? history[history.length - 1] : undefined;
-  let flowAdvance = processFlowStep(userText, searchState, previousUserText);
+  const pausePhone =
+    searchState.guestPhone?.trim() ||
+    input.guestPhone?.trim() ||
+    conversation.guestPhone?.trim() ||
+    "";
+  let hasPriorStay = false;
+  if (pausePhone && isPlanningPause(userText)) {
+    const knownGuest = await lookupCustomerByPhone(pausePhone);
+    hasPriorStay = Boolean(
+      knownGuest &&
+        (knownGuest.hasPreviousReservation || knownGuest.loyaltyDiscountRate > 0)
+    );
+  }
+  const turnContext = { hasPriorStay };
+  let flowAdvance = processFlowStep(
+    userText,
+    searchState,
+    previousUserText,
+    new Date(),
+    turnContext
+  );
   setAssistantFeatureCatalog([]);
   setAssistantRegionCatalog([]);
 
@@ -1017,11 +1038,17 @@ export async function processAssistantMessage(
   }
   setAssistantFeatureCatalog(featureCatalog);
   setAssistantRegionCatalog(regionCatalog);
-  const intake = processFlowStep(userText, {
-    guestName: searchState.guestName,
-    guestPhone: phone,
-    phoneCollected: Boolean(phone),
-  });
+  const intake = processFlowStep(
+    userText,
+    {
+      guestName: searchState.guestName,
+      guestPhone: phone,
+      phoneCollected: Boolean(phone),
+    },
+    undefined,
+    new Date(),
+    turnContext
+  );
   setAssistantFeatureCatalog([]);
   setAssistantRegionCatalog([]);
   let reply = intake.handled
