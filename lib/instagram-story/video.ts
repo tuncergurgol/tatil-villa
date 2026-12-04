@@ -374,32 +374,21 @@ export async function renderNarratedVideo(
       let inputIndex = 7;
       const portrait = options.height > options.width;
       if (talkPath) {
-        const hostH = portrait
-          ? Math.round(options.height * 0.74)
-          : Math.round(options.height * 0.88);
-        const hostX = portrait ? 0 : 24;
-        const hostW = Math.round((hostH * 540) / 960);
-        const cover = Math.min(
-          0.98,
-          (hostX + hostW + Math.round(options.width * 0.06)) / options.width
-        );
-        const alpha = "alpha(X\\,Y)";
-        const red = "r(X\\,Y)";
-        const green = "g(X\\,Y)";
-        const blue = "b(X\\,Y)";
-        const clean =
-          `geq=r='${red}':g='if(gt(${alpha}\\,220)\\,${green}\\,min(${green}\\,${red}+12))'` +
-          `:b='if(gt(${alpha}\\,220)\\,${blue}\\,min(${blue}\\,${red}+16))'` +
-          `:a='if(gt(${alpha}\\,200)\\,${alpha}\\,${alpha}*${alpha}/255)'`;
-        filter += `;[bg][still]blend=all_expr='if(lt(X\\,W*${cover.toFixed(3)})\\,B\\,A)'[plate]`;
-        filter += `;[${inputIndex}:v]fps=${fps},scale=-2:${hostH}:flags=lanczos,format=rgba,${clean}[fg]`;
-        filter += `;[plate][fg]overlay=x=${hostX}:y='main_h-overlay_h':eof_action=repeat:format=auto[host]`;
+        // Klip 9:16 ve kenarları kadraj kenarıdır; dikeyde canvas'ı tam kaplar ki el/baş kesik görünmesin.
+        const hostScale = portrait
+          ? `scale=${options.width}:${options.height}:flags=lanczos`
+          : `scale=-2:${options.height}:flags=lanczos`;
+        filter += `;[still]nullsink`;
+        filter += `;[${inputIndex}:v]fps=${fps},${hostScale},format=rgba[fg]`;
+        filter += `;[bg][fg]overlay=x=0:y=0:eof_action=repeat:format=rgb[host]`;
         ffmpegArgs.push("-c:v", "libvpx-vp9", "-i", talkPath);
         mapLabel = "[host]";
         inputIndex += 1;
+      } else {
+        filter += `;[still]nullsink`;
       }
       if (captionPath) {
-        filter += `;[${inputIndex}:v]format=rgba[cap];${mapLabel}[cap]overlay=0:0:format=auto,format=yuv420p[v]`;
+        filter += `;[${inputIndex}:v]format=rgba[cap];${mapLabel}[cap]overlay=0:0:format=rgb,format=yuv420p[v]`;
         ffmpegArgs.push("-loop", "1", "-i", captionPath);
         mapLabel = "[v]";
       } else if (mapLabel === "[host]") {
@@ -419,9 +408,9 @@ export async function renderNarratedVideo(
         "-c:v",
         "libx264",
         "-preset",
-        "ultrafast",
+        "veryfast",
         "-crf",
-        "23",
+        "18",
         "-pix_fmt",
         "yuv420p",
         "-an",

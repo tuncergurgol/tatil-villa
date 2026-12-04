@@ -298,15 +298,13 @@ export async function generateHostNarratedVideoBuffer(
     frames.push(
       await composeNarrationFrame({
         photoBuffer,
-        logoBuffer,
-        villaName: source.name,
-        overlay: scene.overlay,
         width,
         height,
       })
     );
     captions.push(
       await composeNarrationCaption({
+        logoBuffer,
         villaName: source.name,
         overlay: scene.overlay,
         width,
