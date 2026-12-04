@@ -319,7 +319,7 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
       sentCount: campaign.sentCount,
       failedCount: campaign.failedCount,
       totalCount: campaign.totalCount,
-      waitMs: 0,
+      waitMs: campaign.intervalSeconds * 1000,
     };
   }
 

@@ -59,6 +59,31 @@ function formatDateTime(value: Date | string | null | undefined) {
   });
 }
 
+function browserShouldSend(campaign: {
+  status: string;
+  lastProcessedAt?: Date | string | null;
+} | null) {
+  if (!campaign || campaign.status !== "RUNNING") return false;
+  if (!campaign.lastProcessedAt) return true;
+  return Date.now() - new Date(campaign.lastProcessedAt).getTime() >= 20_000;
+}
+
+function activeGreetingLabel(campaign: {
+  salutation: string;
+  useCustomerName: boolean;
+  appendTimestamp: boolean;
+}) {
+  const hitap =
+    campaign.salutation === "MERHABA"
+      ? "Merhaba"
+      : campaign.salutation === "SAYIN"
+        ? "Sayın"
+        : "Hitap yok";
+  const name = campaign.useCustomerName ? " + müşteri adı" : "";
+  const stamp = campaign.appendTimestamp ? ", zaman damgası açık" : "";
+  return `${hitap}${name}${stamp}`;
+}
+
 function formatPlanTime(value: string | null | undefined) {
   if (!value) return "—";
   const date = new Date(value);
@@ -160,6 +185,9 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   const router = useRouter();
   const [templates, setTemplates] = useState(data.templates);
   const [activeCampaign, setActiveCampaign] = useState(data.activeCampaign);
+  const [ownsSendLoop, setOwnsSendLoop] = useState(() =>
+    browserShouldSend(data.activeCampaign)
+  );
   const [reportMessages, setReportMessages] = useState(data.reportMessages);
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(
@@ -273,17 +301,32 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         ? {
             ...current,
             status: campaign.status,
+            salutation: campaign.salutation,
+            useCustomerName: campaign.useCustomerName,
+            appendTimestamp: campaign.appendTimestamp,
             sentCount: campaign.sentCount,
             failedCount: campaign.failedCount,
             totalCount: campaign.totalCount,
+            lastProcessedAt: campaign.lastProcessedAt,
           }
         : current
     );
+    if (snapshot.lastMessage) {
+      setLiveSend({
+        name: snapshot.lastMessage.customerName || "İsimsiz",
+        success: snapshot.lastMessage.status === "SENT",
+        error:
+          snapshot.lastMessage.status === "FAILED"
+            ? snapshot.lastMessage.errorMessage
+            : null,
+      });
+    }
   }, [applyReport]);
 
   const reportLive = useMemo(
     () =>
       activeCampaign?.status === "RUNNING" ||
+      activeCampaign?.status === "PAUSED" ||
       activeCampaign?.status === "SCHEDULED" ||
       reportMessages.some((item) => item.status === "SENDING"),
     [activeCampaign?.status, reportMessages]
@@ -414,12 +457,12 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   }, [pullReport, reportLive]);
 
   useEffect(() => {
-    if (activeCampaign?.status === "RUNNING" && activeCampaign.id) {
+    if (ownsSendLoop && activeCampaign?.status === "RUNNING" && activeCampaign.id) {
       void runProcessingLoop(activeCampaign.id);
     } else {
       stopProcessingRef.current = true;
     }
-  }, [activeCampaign?.id, activeCampaign?.status, runProcessingLoop]);
+  }, [activeCampaign?.id, activeCampaign?.status, ownsSendLoop, runProcessingLoop]);
 
   function openCreateTemplate() {
     setEditingTemplate(null);
@@ -526,6 +569,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
       }
 
       if (startImmediately && !scheduleEnabled) {
+        setOwnsSendLoop(true);
         await startBulkWhatsappCampaignAction(created.campaignId);
       }
 
@@ -535,6 +579,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         messageBody: campaignConfig.messageBody,
         salutation: campaignConfig.salutation,
         appendTimestamp: campaignConfig.appendTimestamp,
+        useCustomerName: campaignConfig.useCustomerName,
         intervalSeconds: campaignConfig.intervalSeconds,
         status: startImmediately && !scheduleEnabled ? "RUNNING" : created.status ?? "DRAFT",
         tagFilterIds: campaignConfig.tagFilterIds,
@@ -550,6 +595,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         totalCount: recipientCount ?? 0,
         sentCount: 0,
         failedCount: 0,
+        lastProcessedAt: null,
         createdAt: new Date(),
       });
 
@@ -565,6 +611,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   function handlePause() {
     if (!activeCampaign) return;
     stopProcessingRef.current = true;
+    setOwnsSendLoop(false);
     startTransition(async () => {
       await pauseBulkWhatsappCampaignAction(activeCampaign.id);
       setActiveCampaign({ ...activeCampaign, status: "PAUSED" });
@@ -574,6 +621,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
 
   function handleResume() {
     if (!activeCampaign) return;
+    setOwnsSendLoop(true);
     startTransition(async () => {
       await resumeBulkWhatsappCampaignAction(activeCampaign.id);
       setActiveCampaign({ ...activeCampaign, status: "RUNNING" });
@@ -584,6 +632,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   function handleStop() {
     if (!activeCampaign) return;
     stopProcessingRef.current = true;
+    setOwnsSendLoop(false);
     startTransition(async () => {
       await stopBulkWhatsappCampaignAction(activeCampaign.id);
       setActiveCampaign({ ...activeCampaign, status: "STOPPED" });
@@ -868,6 +917,20 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                   İlerleme: {activeCampaign.sentCount}/{activeCampaign.totalCount} gönderildi,{" "}
                   {activeCampaign.failedCount} hatalı
                 </p>
+                <p>Düzen: {activeGreetingLabel(activeCampaign)}</p>
+                {activeCampaign.status === "RUNNING" ? (
+                  <p className="mt-1 font-medium text-emerald-800">
+                    {ownsSendLoop
+                      ? "Bu sekmeden gönderiliyor."
+                      : "Sunucuda gönderiliyor. Sayaç birkaç saniyede bir yenilenir."}
+                  </p>
+                ) : null}
+                {liveSend ? (
+                  <p className="mt-1">
+                    Son işlem: {liveSend.success ? "gitti" : "gitmedi"} — {liveSend.name}
+                    {liveSend.error ? ` (${liveSend.error})` : ""}
+                  </p>
+                ) : null}
               </div>
             ) : (
               <p className="mt-3 text-sm text-gray-500">Aktif kampanya yok</p>

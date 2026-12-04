@@ -214,13 +214,37 @@ export async function getBulkWhatsappReportAction(filters?: {
       select: {
         id: true,
         status: true,
+        salutation: true,
+        useCustomerName: true,
+        appendTimestamp: true,
         sentCount: true,
         failedCount: true,
         totalCount: true,
+        lastProcessedAt: true,
       },
     }),
   ]);
-  return { messages, campaign };
+  const lastMessage = campaign
+    ? await prisma.bulkWhatsappOutboundMessage.findFirst({
+        where: {
+          campaignId: campaign.id,
+          status: {
+            in: [
+              BulkWhatsappMessageStatus.SENT,
+              BulkWhatsappMessageStatus.FAILED,
+            ],
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+        select: {
+          customerName: true,
+          status: true,
+          errorMessage: true,
+          updatedAt: true,
+        },
+      })
+    : null;
+  return { messages, campaign, lastMessage };
 }
 
 export async function previewBulkWhatsappRecipientsAction(
