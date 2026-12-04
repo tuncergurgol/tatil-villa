@@ -3,9 +3,11 @@ import {
   buildInferredConfirm,
   extractRelativeStay,
   extractShorthandParty,
+  AWAY_AUTO_REPLY,
   PLANNING_PAUSE_REPLIES,
   isPlanningPause,
   processFlowStep,
+  unknownServicePlace,
   setAssistantRegionCatalog,
 } from "../lib/tatil-assistant-flow";
 import type { AssistantSearchState } from "../lib/tatil-assistant-types";
@@ -312,5 +314,20 @@ if (pausingDate.handled) assert.equal(pausingDate.reply, PLANNING_PAUSE_REPLIES.
 
 assert.equal(isPlanningPause("villa düşünüyoruz"), false);
 assert.equal(isPlanningPause("Sadece Villa mı"), false);
+
+const awayText =
+  "Merhaba, mesajınız için teşekkür ederiz. Şu anda müsait değiliz, en kısa zamanda cevap vereceğiz.";
+setAssistantRegionCatalog([
+  { id: "kas", parentId: null, level: "ILCE", name: "Kaş", slug: "kas" },
+]);
+assert.equal(unknownServicePlace(awayText, "awaiting_dates"), "");
+const away = processFlowStep(awayText, dateAsk);
+assert.equal(away.handled, true);
+if (away.handled) {
+  assert.equal(away.reply, AWAY_AUTO_REPLY);
+  assert.equal(away.readyToSearch, false);
+  assert.doesNotMatch(away.reply, /Hangi tarihlerde|Zaman|hizmet veremiyoruz/);
+}
+setAssistantRegionCatalog([]);
 
 console.log("assistant relative stay smoke ok");

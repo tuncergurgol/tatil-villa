@@ -154,6 +154,26 @@ export function planningPauseReply(text: string, hasPriorStay: boolean) {
   return PLANNING_PAUSE_REPLIES.short;
 }
 
+export const AWAY_AUTO_REPLY = "Uygun olduğunuzda dönüşünüzü bekleriz.";
+
+/** "Şu anda müsait değiliz, en kısa zamanda cevap vereceğiz" otomatik yanıttır. */
+export function isAwayAutoReply(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length > 400 || /\d/.test(text)) return false;
+  if (extractStayDates(text) || extractGuestCounts(text).length > 0) return false;
+  if (
+    /musait\s+degil|mesgul|mesai\s+disi|ofis\s+disi|otomatik\s+(yanit|cevap|mesaj)/.test(
+      folded
+    )
+  ) {
+    return true;
+  }
+  const later =
+    /en kisa (zamanda|surede)|kisa zamanda|musait olunca|uygun olunca/.test(folded);
+  const willReply = /cevap (ver|yaz)|donus|doneceg|tesekkur/.test(folded);
+  return later && willReply;
+}
+
 /** Geçmiş tatilden memnuniyetsizlik. Tarih sorusuna düşmeden önce yanıtlanır. */
 export function isStayDissatisfaction(text: string) {
   const folded = foldGreeting(text);
@@ -1588,6 +1608,8 @@ const PLACE_STEM_STOP = new Set([
   "gece",
   "fiyat",
   "uygun",
+  "zaman",
+  "zamanda",
   "yas",
   "yasin",
   "yasinda",
@@ -2895,6 +2917,15 @@ export function processFlowStep(
     return {
       handled: true,
       reply: STAY_DISSATISFACTION_REPLY,
+      state,
+      readyToSearch: false,
+    };
+  }
+
+  if (isAwayAutoReply(userText)) {
+    return {
+      handled: true,
+      reply: AWAY_AUTO_REPLY,
       state,
       readyToSearch: false,
     };
