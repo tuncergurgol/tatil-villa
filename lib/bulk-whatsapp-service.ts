@@ -306,10 +306,22 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
     };
   }
 
-  await prisma.bulkWhatsappOutboundMessage.update({
-    where: { id: nextMessage.id },
+  const claimed = await prisma.bulkWhatsappOutboundMessage.updateMany({
+    where: { id: nextMessage.id, status: BulkWhatsappMessageStatus.PENDING },
     data: { status: BulkWhatsappMessageStatus.SENDING },
   });
+  if (claimed.count !== 1) {
+    return {
+      ok: true as const,
+      skipped: "claimed" as const,
+      done: false,
+      status: campaign.status,
+      sentCount: campaign.sentCount,
+      failedCount: campaign.failedCount,
+      totalCount: campaign.totalCount,
+      waitMs: 0,
+    };
+  }
 
   if (await isBlacklistedContact({ phone: nextMessage.phone })) {
     await prisma.bulkWhatsappOutboundMessage.update({
