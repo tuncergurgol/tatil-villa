@@ -862,6 +862,79 @@ export function extractTodayCheckInStay(text: string, now: Date = new Date()) {
   };
 }
 
+/** "Haziran 3. hafta" → ayın 1/8/21/28 veya ilk/son hafta günü; çıkış sorulur. */
+const MONTH_WEEK_START_DAY: Record<number, number> = {
+  1: 1,
+  2: 8,
+  3: 21,
+  4: 28,
+};
+
+const MONTH_WEEK_SUFFIX = "(?:si|sin|sinda|sinin|sının|sı)?";
+
+function weekOrdinalInMonthPhrase(folded: string): number | "last" | null {
+  if (!/\bhafta/.test(folded)) return null;
+  if (/\bsonraki\b/.test(folded)) return null;
+  if (new RegExp(`\\b(son|sonuncu)\\s+hafta${MONTH_WEEK_SUFFIX}\\b`).test(folded)) {
+    return "last";
+  }
+  if (new RegExp(`\\b(ilk|birinci)\\s+hafta${MONTH_WEEK_SUFFIX}\\b`).test(folded)) {
+    return 1;
+  }
+  const digit = folded.match(
+    new RegExp(`(?:^|\\s)([1-4])(?:\\s*\\.)?\\s*hafta${MONTH_WEEK_SUFFIX}\\b`)
+  );
+  if (digit?.[1]) return Number(digit[1]);
+  const words = folded.match(
+    new RegExp(`\\b(birinci|ikinci|ucuncu|dorduncu)\\s+hafta${MONTH_WEEK_SUFFIX}\\b`)
+  );
+  if (words?.[1]) {
+    const map: Record<string, number> = {
+      birinci: 1,
+      ikinci: 2,
+      ucuncu: 3,
+      dorduncu: 4,
+    };
+    return map[words[1]] ?? null;
+  }
+  return null;
+}
+
+export function extractMonthWeekCheckIn(
+  text: string,
+  now: Date = new Date()
+): { checkIn: string; needsNights: true } | null {
+  const folded = foldTr(text.replace(/\./g, " "));
+  const week = weekOrdinalInMonthPhrase(folded);
+  if (week == null) return null;
+
+  let month: number | null = null;
+  for (const token of folded.split(/\s+/).filter(Boolean)) {
+    const fromToken = monthFromToken(token);
+    if (fromToken) month = fromToken;
+  }
+  if (!month) {
+    const monthNames = Object.keys(MONTH_BY_FOLD).sort(
+      (left, right) => right.length - left.length
+    );
+    for (const name of monthNames) {
+      if (folded.includes(name)) {
+        month = MONTH_BY_FOLD[name] ?? null;
+        break;
+      }
+    }
+  }
+  if (!month) return null;
+
+  const day = week === "last" ? 24 : MONTH_WEEK_START_DAY[week];
+  if (!day) return null;
+  const explicitYear = text.match(/\b(20\d{2})\b/)?.[1];
+  const year = explicitYear ? Number(explicitYear) : inferStayYear(month, day, undefined);
+  const checkIn = toDateKey(year, month, day);
+  if (!checkIn) return null;
+  return { checkIn, needsNights: true };
+}
+
 type WeekdayToken = { raw: string; weekday: number | null };
 
 function isStayMarker(token: string) {
@@ -1073,7 +1146,14 @@ function mentionsMonthName(text: string) {
 
 /** "Ocak başı" gibi günü belli olmayan dönem. */
 export function isVagueStayPeriod(text: string) {
-  if (extractStayDates(text) || extractRelativeStay(text) || /\d/.test(text)) return false;
+  if (
+    extractStayDates(text) ||
+    extractRelativeStay(text) ||
+    extractMonthWeekCheckIn(text) ||
+    /\d/.test(text)
+  ) {
+    return false;
+  }
   const lower = text.toLocaleLowerCase("tr-TR");
   if (mentionsMonthName(text)) return true;
   return /ba[sş][ıi](?:nda)?|sonu(?:nda)?|ortas[ıi](?:nda)?|civar|dolay|haftaya|bu\s*ay|gelecek\s*ay|önümüzdeki\s*hafta|onumuzdeki\s*hafta|yaz[ıi]n|k[ıi][sş][ıi]n|bayram/iu.test(
@@ -1637,6 +1717,8 @@ const PLACE_STEM_STOP = new Set([
   "ekim",
   "kasim",
   "aralik",
+  "hafta",
+  "haf",
 ]);
 
 function isKnownPlaceStem(stem: string) {
@@ -1697,6 +1779,7 @@ function locativePlace(token: string) {
 /** Katalogda olmayan bir yer. Tarih veya özellikle birlikte söylense de yakalanır. */
 export function unknownServicePlace(text: string, step?: AssistantFlowStep) {
   if (regionCatalog.length === 0) return "";
+  if (extractMonthWeekCheckIn(text)) return "";
   if (regionHitsInText(text).length > 0 || mentionsIndifferent(text)) return "";
 
   for (const token of text.split(/\s+/).filter(Boolean)) {
@@ -1972,7 +2055,7 @@ export function buildFlowReply(
     case "awaiting_dates":
       return "Hangi tarihlerde konaklamak istiyorsunuz.";
     case "awaiting_nights":
-      return "Kaç gece?";
+      return "Kaç gece konaklamak istiyorsunuz.";
     case "awaiting_guests":
       return "Kaç kişilik bir yer arıyorsunuz?";
     case "awaiting_party_kind":
@@ -2142,11 +2225,17 @@ export function applyCriterionUpdate(
 ): AssistantSearchState {
   const next: AssistantSearchState = { ...state };
   const todayStay = extractTodayCheckInStay(text, now);
-  const dates = todayStay ? null : extractStayDates(text);
+  const monthWeek = extractMonthWeekCheckIn(text, now);
+  const dates = todayStay || monthWeek ? null : extractStayDates(text);
   if (todayStay) {
     next.checkIn = todayStay.checkIn;
     next.checkOut = todayStay.needsNights ? undefined : todayStay.checkOut;
     next.awaitingNights = todayStay.needsNights;
+    next.askedNetDates = false;
+  } else if (monthWeek) {
+    next.checkIn = monthWeek.checkIn;
+    next.checkOut = undefined;
+    next.awaitingNights = monthWeek.needsNights;
     next.askedNetDates = false;
   } else if (dates) {
     Object.assign(next, dates);
@@ -2337,7 +2426,7 @@ function buildRetryReply(step: AssistantFlowStep, state: AssistantSearchState) {
     case "awaiting_dates":
       return "Tarihi tam anlayamadım. 3/7 Eylül ya da 03.09.2026 - 07.09.2026 şeklinde yazabilir misiniz?";
     case "awaiting_nights":
-      return "Kaç gece?";
+      return "Kaç gece konaklamak istiyorsunuz.";
     case "awaiting_guests":
       return "Kaç kişilik bir yer arıyorsunuz?";
     case "awaiting_party_kind":
@@ -3000,14 +3089,16 @@ export function processFlowStep(
         confirmQueue: undefined,
         freshIntake: true,
       };
-      if (todayStay.needsNights) return finishTurn("Kaç gece?", next, false);
+      if (todayStay.needsNights) {
+        return finishTurn("Kaç gece konaklamak istiyorsunuz.", next, false);
+      }
       return replyForResolved(next);
     }
   }
 
   if (state.awaitingNights && state.checkIn && !state.checkOut) {
     const nights = nightsFromReply(userText);
-    if (!nights) return finishTurn("Kaç gece?", state, false);
+    if (!nights) return finishTurn("Kaç gece konaklamak istiyorsunuz.", state, false);
     return replyForResolved({
       ...state,
       checkOut: shiftDateKey(state.checkIn, nights),
@@ -3159,7 +3250,7 @@ export function processFlowStep(
 function promptStep(reply: string): AssistantFlowStep | null {
   if (reply.includes("nasıl yardımcı olabilirim")) return "awaiting_help";
   if (reply.startsWith("Hangi tarihlerde konaklamak")) return "awaiting_dates";
-  if (reply === "Kaç gece?") return "awaiting_nights";
+  if (reply.startsWith("Kaç gece")) return "awaiting_nights";
   if (reply.startsWith("Kaç kişilik")) return "awaiting_guests";
   if (reply.startsWith("Aile mi") || reply.startsWith("Çocuklu bir aile")) {
     return "awaiting_party_kind";

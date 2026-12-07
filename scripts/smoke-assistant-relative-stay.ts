@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   buildInferredConfirm,
   extractRelativeStay,
+  extractMonthWeekCheckIn,
   extractShorthandParty,
   AWAY_AUTO_REPLY,
   PLANNING_PAUSE_REPLIES,
@@ -231,7 +232,7 @@ const todayTurn = processFlowStep(
 );
 assert.equal(todayTurn.handled, true);
 if (todayTurn.handled) {
-  assert.equal(todayTurn.reply, "Kaç gece?");
+  assert.equal(todayTurn.reply, "Kaç gece konaklamak istiyorsunuz.");
   assert.equal(todayTurn.state.checkIn, "2026-11-20");
   assert.equal(todayTurn.state.checkOut, undefined);
   assert.equal(todayTurn.state.awaitingNights, true);
@@ -327,6 +328,47 @@ if (away.handled) {
   assert.equal(away.reply, AWAY_AUTO_REPLY);
   assert.equal(away.readyToSearch, false);
   assert.doesNotMatch(away.reply, /Hangi tarihlerde|Zaman|hizmet veremiyoruz/);
+}
+setAssistantRegionCatalog([]);
+
+const december2026 = new Date(2026, 11, 7);
+assert.deepEqual(extractMonthWeekCheckIn("HAZİRAN 3. HAFTA", december2026), {
+  checkIn: "2027-06-21",
+  needsNights: true,
+});
+assert.deepEqual(extractMonthWeekCheckIn("haziran 1. hafta", december2026), {
+  checkIn: "2027-06-01",
+  needsNights: true,
+});
+assert.deepEqual(extractMonthWeekCheckIn("haziran 2. hafta", december2026), {
+  checkIn: "2027-06-08",
+  needsNights: true,
+});
+assert.deepEqual(extractMonthWeekCheckIn("haziran 4. hafta", december2026), {
+  checkIn: "2027-06-28",
+  needsNights: true,
+});
+assert.deepEqual(extractMonthWeekCheckIn("temmuzun son haftası", december2026), {
+  checkIn: "2027-07-24",
+  needsNights: true,
+});
+assert.deepEqual(extractMonthWeekCheckIn("ağustos ilk hafta", december2026), {
+  checkIn: "2027-08-01",
+  needsNights: true,
+});
+
+setAssistantRegionCatalog([
+  { id: "kas", parentId: null, level: "ILCE", name: "Kaş", slug: "kas" },
+]);
+assert.equal(unknownServicePlace("Haziran 3. hafta", "awaiting_dates"), "");
+
+const weekPhrase = processFlowStep("Haziran 3. hafta", dateAsk, undefined, december2026);
+assert.equal(weekPhrase.handled, true);
+if (weekPhrase.handled) {
+  assert.equal(weekPhrase.reply, "Kaç gece konaklamak istiyorsunuz.");
+  assert.equal(weekPhrase.state.checkIn, "2027-06-21");
+  assert.equal(weekPhrase.state.awaitingNights, true);
+  assert.equal(weekPhrase.state.checkOut, undefined);
 }
 setAssistantRegionCatalog([]);
 
