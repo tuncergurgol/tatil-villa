@@ -12,12 +12,13 @@ import type { PublicSiteKey } from "@/lib/public-site-keys";
 import { resolvePublicSiteVillaFilter } from "@/lib/public-villa-site-filter";
 import { listIndexableSeoCategorySlugs } from "@/lib/queries/seo-category";
 import {
-  SEO_GUIDE_REGION_SLUGS,
   buildCategoryPath,
   buildGuidePath,
+  seoGuideSlugsForSite,
 } from "@/lib/seo-matrix";
 import { SEO_TEMA_SLUGS } from "@/lib/seo-topic-guides";
 import { shouldNoindexPublicUrl } from "@/lib/public-indexing";
+import { guideRegionDisplayName } from "@/lib/seo-guide-region-stub";
 
 export function absolutePublicUrl(origin: string, path: string): string {
   if (!path || path === "/") return origin;
@@ -141,9 +142,8 @@ export async function getPublicIndexablePages(
     listIndexableSeoCategorySlugs(siteKey),
   ]);
 
-  const guideRegions = regions.filter((region) =>
-    (SEO_GUIDE_REGION_SLUGS as readonly string[]).includes(region.slug)
-  );
+  const guideSlugSet = new Set(seoGuideSlugsForSite(siteKey));
+  const guideRegions = regions.filter((region) => guideSlugSet.has(region.slug));
 
   const copy = getPublicListingCopy(siteKey);
   const travelOnlyTatildeyiz = new Set([
@@ -226,11 +226,14 @@ export async function getPublicIndexablePages(
       title: page.title,
       lastModified: now,
     })),
-    ...guideRegions.map((region) => ({
-      url: absolutePublicUrl(origin, buildGuidePath(region.slug)),
-      title: `${region.name} rehberi`,
-      lastModified: region.updatedAt,
-    })),
+    ...[...guideSlugSet].map((slug) => {
+      const fromDb = guideRegions.find((region) => region.slug === slug);
+      return {
+        url: absolutePublicUrl(origin, buildGuidePath(slug)),
+        title: `${fromDb?.name ?? guideRegionDisplayName(slug)} rehberi`,
+        lastModified: fromDb?.updatedAt ?? now,
+      };
+    }),
     ...SEO_TEMA_SLUGS.map((slug) => ({
       url: absolutePublicUrl(origin, `/tema/${slug}`),
       title: slug,

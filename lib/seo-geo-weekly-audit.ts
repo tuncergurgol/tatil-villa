@@ -32,6 +32,8 @@ export type SeoGeoSitemapStats = {
   total: number;
   turkish: number;
   foreign: number;
+  /** /en… kategori, gezi-rehberi, tema, sadakat (çevrilmemiş; sitemap’te olmamalı). */
+  foreignUntranslated: number;
   kategori: number;
   rehber: number;
   tema: number;
@@ -39,6 +41,13 @@ export type SeoGeoSitemapStats = {
   villalar: number;
   error?: string;
 };
+
+const SITEMAP_FOREIGN_NOINDEX_ROOTS = new Set([
+  "kategori",
+  "gezi-rehberi",
+  "tema",
+  "sadakat",
+]);
 
 export type SeoGeoSiteAudit = {
   key: string;
@@ -273,6 +282,7 @@ function summarizeSitemap(status: number, xml: string): SeoGeoSitemapStats & {
   let total = 0;
   let turkish = 0;
   let foreign = 0;
+  let foreignUntranslated = 0;
   let foreignCategoryUrl = "";
   let turkishCategoryUrl = "";
   const locRe = /<loc>([^<]+)<\/loc>/gi;
@@ -285,6 +295,12 @@ function summarizeSitemap(status: number, xml: string): SeoGeoSitemapStats & {
     const classified = classifyPath(path);
     if (classified.locale === "tr") turkish += 1;
     else foreign += 1;
+    if (
+      classified.locale !== "tr" &&
+      SITEMAP_FOREIGN_NOINDEX_ROOTS.has(classified.root)
+    ) {
+      foreignUntranslated += 1;
+    }
     if (classified.root === "kategori") {
       kategori.add(classified.key);
       if (classified.locale !== "tr" && !foreignCategoryUrl) foreignCategoryUrl = loc;
@@ -299,6 +315,7 @@ function summarizeSitemap(status: number, xml: string): SeoGeoSitemapStats & {
     total,
     turkish,
     foreign,
+    foreignUntranslated,
     kategori: kategori.size,
     rehber: rehber.size,
     tema: tema.size,
@@ -358,13 +375,16 @@ function buildFindings(sites: SeoGeoSiteAudit[]): SeoGeoFinding[] {
       /tatildeyiz/i.test(site.turkishCategory?.title ?? "")
   );
   const llmsContradiction = sites.filter(
-    (site) => site.llmsClaimsForeignUnindexed && site.sitemap.foreign > 0
+    (site) =>
+      site.llmsClaimsForeignUnindexed && site.sitemap.foreignUntranslated > 0
   );
   const searchAction = sites.filter((site) =>
     /\/villalar\?q=/i.test(site.home.searchActionTarget)
   );
   const thinGuides = sites.filter((site) => site.sitemap.rehber > 0 && site.sitemap.rehber <= 8);
-  const tourOnAll = sites.filter((site) => site.llmsMentionsTourOrCar);
+  const tourOnAll = sites.filter(
+    (site) => site.key !== "tatildeyiz" && site.llmsMentionsTourOrCar
+  );
 
   return [
     {
@@ -482,6 +502,7 @@ async function auditSite(key: (typeof PUBLIC_SITE_KEYS)[number]): Promise<SeoGeo
     total: 0,
     turkish: 0,
     foreign: 0,
+    foreignUntranslated: 0,
     kategori: 0,
     rehber: 0,
     tema: 0,
@@ -517,18 +538,22 @@ async function auditSite(key: (typeof PUBLIC_SITE_KEYS)[number]): Promise<SeoGeo
   try {
     const llms = await fetchText(`${origin}/llms.txt`, 30_000);
     llmsStatus = llms.status;
-    const villa = llms.body.match(/(\d+)\s+villa/i);
-    const tesis = llms.body.match(/(\d+)\s+tesis/i);
-    if (villa) {
-      llmsListingCount = Number(villa[1]);
-      llmsListingLabel = "villa";
-    } else if (tesis) {
-      llmsListingCount = Number(tesis[1]);
-      llmsListingLabel = "tesis";
+    const stock = llms.body.match(
+      /(\d+)\s+aktif\s+(?:villa|tesis|bungalov)/i
+    );
+    if (stock) {
+      llmsListingCount = Number(stock[1]);
+      llmsListingLabel = stock[0].toLocaleLowerCase("tr-TR").includes("bungalov")
+        ? "bungalov"
+        : stock[0].toLocaleLowerCase("tr-TR").includes("tesis")
+          ? "tesis"
+          : "villa";
     }
     llmsClaimsForeignUnindexed =
       /dizine eklenmez|indekslenmez|not indexed|noindex/i.test(llms.body);
-    llmsMentionsTourOrCar = /\/tur\b|araç kiralama|arac-kiralama/i.test(llms.body);
+    llmsMentionsTourOrCar =
+      key !== "tatildeyiz" &&
+      /\/tur\b|araç kiralama|arac-kiralama|\/otel\b|\/bilet\b/i.test(llms.body);
     llmsExcerpt = llms.body.replace(/\s+/g, " ").trim().slice(0, 280);
   } catch (cause) {
     error = error || (cause instanceof Error ? cause.message : "llms.txt okunamadı");

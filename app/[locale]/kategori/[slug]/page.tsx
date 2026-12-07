@@ -30,6 +30,7 @@ import {
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
 import { publicPageRobots } from "@/lib/public-page-robots";
+import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
 import { getCuratedFacilityTopicGuide } from "@/lib/seo-topic-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { villaPublicPath } from "@/lib/villa-public-path";
@@ -89,7 +90,7 @@ export async function generateMetadata({
   });
 
   return {
-    title,
+    title: resolvePublicMetadataTitle(title, site),
     description,
     alternates: buildPublicAlternates(locale, buildCategoryPath(slug)),
     robots: publicPageRobots(

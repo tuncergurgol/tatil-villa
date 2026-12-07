@@ -32,14 +32,27 @@ assert.deepEqual(multi?.google, ["aaa", "bbb"]);
 assert.equal(verification?.yandex, "yandex123");
 assert.equal(verification?.other?.["msvalidate.01"], "bing123");
 
-const llms = buildLlmsTxt({
+const llmsTz = buildLlmsTxt({
   origin,
   brandName: "Tatildeyiz",
   description: "Kiralık villa",
   villaCount: 10,
+  siteKey: "tatildeyiz",
 });
-assert.match(llms, /llms-full\.txt/);
-assert.match(llms, /sitemap\.xml/);
-assert.match(llms, /\.well-known\/llms\.txt/);
+assert.match(llmsTz, /llms-full\.txt/);
+assert.match(llmsTz, /\/tur/);
+assert.match(llmsTz, /sitemap\.xml/);
+
+const llmsGlamp = buildLlmsTxt({
+  origin: canonicalOriginFromDomain("www.glampingturkey.com"),
+  brandName: "Glamping Turkey",
+  description: "Bungalov",
+  villaCount: 4,
+  siteKey: "glamping-turkey",
+  listingNoun: "tesis",
+  listingPlural: "Tesisler",
+});
+assert.doesNotMatch(llmsGlamp, /\/tur\b/);
+assert.match(llmsGlamp, /bungalov/i);
 
 console.log("smoke-search-discovery: OK");

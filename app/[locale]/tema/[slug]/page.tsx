@@ -25,6 +25,7 @@ import { EARLY_BOOKING_PRICE_YEAR } from "@/lib/home-campaigns";
 import { Link } from "@/lib/i18n/navigation";
 import { villaPublicPath } from "@/lib/villa-public-path";
 import { getFacilityCategoryBySlug } from "@/lib/queries/seo-category";
+import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -48,7 +49,7 @@ export async function generateMetadata({
     return { title: "Tema", robots: publicPageRobots(locale, temaPath(slug), false) };
   }
   return {
-    title: guide.title,
+    title: resolvePublicMetadataTitle(guide.title, site),
     description: guide.description,
     alternates: buildPublicAlternates(locale, temaPath(slug)),
     robots: publicPageRobots(locale, temaPath(slug), true),

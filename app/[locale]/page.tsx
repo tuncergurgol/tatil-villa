@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { buildPublicAlternates } from "@/lib/i18n/hreflang";
 import { resolvePublicHomeSeo } from "@/lib/i18n/site-home-seo";
+import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
 import HomeHero from "@/components/home/HomeHero";
 import HomeBelowFold from "@/components/home/HomeBelowFold";
 import Theme2Home from "@/components/theme-2/Theme2Home";
@@ -21,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await getPublicSiteProfile(company);
   const seo = resolvePublicHomeSeo(site, locale);
   return {
-    title: seo.title,
+    title: resolvePublicMetadataTitle(seo.title, site),
     description: seo.description,
     alternates: buildPublicAlternates(locale, "/"),
   };

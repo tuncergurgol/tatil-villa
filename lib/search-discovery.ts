@@ -217,6 +217,17 @@ export function buildWebSiteJsonLd(input: {
   };
 }
 
+const LLMS_REGION_FOCUS: Partial<Record<BuiltInPublicSiteKey, string>> = {
+  tatildeyiz:
+    "Odak bölgeler: Kalkan, Kaş, Fethiye, Bodrum, Marmaris ve Muğla–Antalya kıyısı.",
+  "balayi-villacisi":
+    "Odak bölgeler: Kalkan, Kaş, İslamlar ve Fethiye — romantik ve korunaklı seçenekler.",
+  "tatil-villacisi":
+    "Odak bölgeler: Antalya ve Muğla hattı; aile ve grup tatili için geniş portföy.",
+  "glamping-turkey":
+    "Odak bölgeler: Kalkan çevresi, Üzümlü ve doğa içi bungalov/dome mevkileri.",
+};
+
 const LLMS_AUDIENCE: Partial<Record<BuiltInPublicSiteKey, string>> = {
   tatildeyiz:
     "Aileler, kalabalık gruplar ve çiftler; özel havuzlu villa ve bungalov tatili.",
@@ -243,7 +254,10 @@ export function buildLlmsTxt(input: {
   const plural = input.listingPlural ?? "Villalar";
   const audience =
     LLMS_AUDIENCE[input.siteKey as BuiltInPublicSiteKey] ??
-  LLMS_AUDIENCE.tatildeyiz!;
+    LLMS_AUDIENCE.tatildeyiz!;
+  const regionFocus =
+    LLMS_REGION_FOCUS[input.siteKey as BuiltInPublicSiteKey] ??
+    LLMS_REGION_FOCUS.tatildeyiz!;
   const travelExtras =
     input.siteKey === "tatildeyiz"
       ? `- [Turlar](${origin}/tur)
@@ -260,6 +274,7 @@ export function buildLlmsTxt(input: {
 > ${input.description}
 
 ${stockLine}
+${regionFocus}
 ${input.documentNo?.trim() ? `TÜRSAB belge no: ${input.documentNo.trim()}.` : ""}
 Hedef kitle: ${audience}
 
@@ -277,7 +292,7 @@ ${travelExtras}- [Sitemap](${origin}/sitemap.xml)
 
 ## Notlar
 
-- Kanonik dil Türkçe'dir. /en /de /fr gibi öneklerde çevrilmemiş kategori, gezi rehberi ve tema sayfaları dizine eklenmez; sitemap yalnızca indekslenen dil sürümlerini listeler.
+- Kanonik dil Türkçe'dir. Çevrilmiş villa ve statik sayfaların /en /de sürümleri sitemap'te olabilir; çevrilmemiş kategori, gezi rehberi, tema ve sadakat yolları sitemap'e girmez.
 - Filtreli /villalar? (q, tarih, filtre) arama sonuçlarıdır; yalnızca bölge slug içeren sade listeler indekslenir.
 - Rezervasyon ve fiyat için ilan detay sayfalarını kullanın.
 `;

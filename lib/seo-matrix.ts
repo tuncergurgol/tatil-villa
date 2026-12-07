@@ -6,7 +6,10 @@
  * Parametrik /villalar?facilities=… faceted kaldığı için indekslenmez.
  */
 
-import type { PublicSiteKey } from "@/lib/public-site-keys";
+import type {
+  BuiltInPublicSiteKey,
+  PublicSiteKey,
+} from "@/lib/public-site-keys";
 
 /** Indexlenebilir matris için minimum aktif villa. */
 export const SEO_MATRIX_MIN_STOCK = 3;
@@ -57,6 +60,22 @@ export const SEO_GUIDE_REGION_SLUGS = [
   "marmaris",
   "dalyan",
 ] as const;
+
+/** Marka başına ek gezi rehberi (konu derinliği + farklı konum odağı). */
+const SEO_GUIDE_EXTRA_BY_SITE: Partial<
+  Record<BuiltInPublicSiteKey, readonly string[]>
+> = {
+  tatildeyiz: ["gocek"],
+  "balayi-villacisi": ["patara"],
+  "tatil-villacisi": ["datca"],
+  "glamping-turkey": ["uzumlu"],
+};
+
+export function seoGuideSlugsForSite(siteKey: PublicSiteKey): readonly string[] {
+  const extra =
+    SEO_GUIDE_EXTRA_BY_SITE[siteKey as BuiltInPublicSiteKey] ?? [];
+  return [...SEO_GUIDE_REGION_SLUGS, ...extra];
+}
 
 export type SeoMatrixRegionSlug = (typeof SEO_MATRIX_REGION_SLUGS)[number];
 export type SeoMatrixFacilitySlug = (typeof SEO_MATRIX_FACILITY_SLUGS)[number];

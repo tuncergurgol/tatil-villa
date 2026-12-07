@@ -214,6 +214,77 @@ export const EXTRA_REGION_GUIDE_FACTS: RegionGuideFacts[] = [
       "Çarşı ve liman pratikliği isteyenler merkeze yakın villaları; daha sakin koy ritmi arayanlar İçmeler–Turunç ve çevresini değerlendirebilir.",
   },
   {
+    slug: "gocek",
+    name: "Göcek",
+    areaLine:
+      "Göcek; marinası, çam ormanları ve 12 Adalar rotasıyla Fethiye yarımadasında sakin–lüks villa tatiline açık bir liman kasabasıdır.",
+    neighborhoods:
+      "Marina çevresi, İnlice ve yamaçta panoramik parseller; tekne çıkışı ile koy erişimini planlayanlar marina yakınını tercih eder.",
+    concepts:
+      "deniz manzaralı yamaç villaları, marina’ya yakın kompakt seçenekler, geniş aile evleri ve tekne haftasına uygun üs konaklamalar.",
+    airportLine:
+      "Dalaman Havalimanı (DLM) yakındır. Marina ve koylar için araç veya transfer önerilir.",
+    faqWhere:
+      "Tekne ve restoranlara yakınlık için marina hattını; daha içeride sessizlik için yamaç parsellerini değerlendirebilirsiniz.",
+    faqExtra: {
+      question: "Göcek’te villa seçerken marina mesafesi önemli mi?",
+      answer:
+        "12 Adalar ve günübirlik koy rotaları marina çıkışlıdır. Akşam konforu ve market erişimi için ilandaki mesafe bilgisini kontrol edin.",
+    },
+  },
+  {
+    slug: "patara",
+    name: "Patara",
+    areaLine:
+      "Patara; Caretta kumsalı, antik kent ve geniş plajıyla Kalkan–Kaş hattında romantik, sakin kaçış isteyen çiftlerin radarındadır.",
+    neighborhoods:
+      "Patara köyü, kumsala yakın noktalar ve Gelemiş çevresi; yürüyüş ve gün batımı ritmine göre seçim yapılır.",
+    concepts:
+      "jakuzili balayı villaları, korunaklı bahçeli evler, deniz manzaralı teraslar ve düşük tempo arayan çift kaçışları.",
+    airportLine:
+      "Dalaman (DLM) sonrası Kalkan–Kaş yönüne devam; bazı villalara kısa kıvrımlı yollar ile ulaşılır.",
+    faqWhere:
+      "Plaja yakın yürüyüş isteyenler Gelemiş–Patara hattını; daha yüksek manzara arayanlar yamaç villalarını tercih edebilir.",
+    faqExtra: {
+      question: "Patara’da balayı villası seçerken neye bakmalıyız?",
+      answer:
+        "Çift kişilik düzeni, jakuzi veya ısıtmalı havuz, mahremiyet ve gün batımı yönünü birlikte değerlendirin. Uzak köy noktalarında araç planını önceden yapın.",
+    },
+  },
+  {
+    slug: "datca",
+    name: "Datça",
+    areaLine:
+      "Datça; rüzgârlı yarımada, sakin plajları ve Ege ile Akdeniz’in buluşmasıyla uzun konaklama tatillerine uygundur.",
+    neighborhoods:
+      "Datça merkez, Old Datça, Kızılbük ve Palamutbükü hattı; merkeze yakınlık ile koy izolasyonu ayrılır.",
+    concepts:
+      "aile villaları, geniş bahçeli evler, deniz manzaralı yamaç seçenekleri ve arkadaş grupları için yüksek kapasiteli konaklamalar.",
+    airportLine:
+      "Dalaman (DLM) veya Bodrum (BJV) kullanılabilir; yarımada içi mesafeler için araç önerilir.",
+    faqWhere:
+      "Çarşı pratikliği için Datça merkez; butik sokaklar için Old Datça; daha sakin koylar için Kızılbük ve Palamutbükü yönü sık tercih edilir.",
+  },
+  {
+    slug: "uzumlu",
+    name: "Üzümlü",
+    areaLine:
+      "Üzümlü; Kalkan üstündeki yamaç köylerinden biri olup serin akşamları ve doğa manzaralarıyla bilinir.",
+    neighborhoods:
+      "Köy merkezi ve manzara parselleri; Kalkan merkezine iniş süresi konforu belirler.",
+    concepts:
+      "korunaklı bungalov ve dome seçenekleri, jakuzili romantik kaçışlar, aile dostu doğa içi konaklamalar.",
+    airportLine:
+      "Dalaman (DLM) sonrası Kalkan yönü; yokuşlu yollar için araç veya transfer önerilir.",
+    faqWhere:
+      "Doğa ve sükûnet için köy içi parselleri; geniş manzara için üst yamaç noktalarını tercih edebilirsiniz.",
+    faqExtra: {
+      question: "Üzümlü’de glamping konaklama kimler için idealdir?",
+      answer:
+        "Resort kalabalığından uzak, doğa ve gece serinliği isteyen çiftler ve küçük gruplar için uygundur. Bu hostta otel veya paket tur listelenmez.",
+    },
+  },
+  {
     slug: "dalyan",
     name: "Dalyan",
     areaLine:

@@ -12,7 +12,7 @@ import {
   maybeRewriteVillaWording,
 } from "@/lib/public-listing-copy";
 import { getCompanySettings } from "@/lib/queries/company-settings";
-import { getRegionBySlug } from "@/lib/queries/regions";
+import { resolveGuideRegion } from "@/lib/seo-guide-region-stub";
 import { getVillaSearchResults } from "@/lib/queries/villas";
 import { getPublicSiteProfile } from "@/lib/public-site-profile";
 import {
@@ -26,6 +26,7 @@ import {
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
 import { publicPageRobots } from "@/lib/public-page-robots";
+import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
 import { getCuratedRegionSeoGuide } from "@/lib/seo-region-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { prisma } from "@/lib/db";
@@ -40,7 +41,7 @@ export async function generateMetadata({
   const [{ slug }, locale] = await Promise.all([params, getLocale()]);
   const company = await getCompanySettings();
   const site = await getPublicSiteProfile(company);
-  const region = await getRegionBySlug(slug, site.key);
+  const region = await resolveGuideRegion(slug, site.key);
   if (!region) {
     return { title: "Rehber", robots: publicPageRobots(locale, buildGuidePath(slug), false) };
   }
@@ -62,7 +63,7 @@ export async function generateMetadata({
     );
 
   return {
-    title,
+    title: resolvePublicMetadataTitle(title, site),
     description,
     alternates: buildPublicAlternates(locale, buildGuidePath(slug)),
     robots: publicPageRobots(locale, buildGuidePath(slug), true),
@@ -73,7 +74,7 @@ export default async function RehberPage({ params }: PageProps) {
   const [{ slug }, locale] = await Promise.all([params, getLocale()]);
   const company = await getCompanySettings();
   const site = await getPublicSiteProfile(company);
-  const region = await getRegionBySlug(slug, site.key);
+  const region = await resolveGuideRegion(slug, site.key);
   if (!region) notFound();
 
   const copy = getPublicListingCopy(site.key, locale);
