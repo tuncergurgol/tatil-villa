@@ -5,6 +5,7 @@ import type {
 import { GENERIC_POOL_REQUEST } from "@/lib/villa-pool-amenities";
 import {
   assistantOutsideServiceMessage,
+  ASSISTANT_FAREWELL_REPLY,
   isAssistantMoreOptionsRequest,
 } from "@/lib/tatil-assistant-format";
 import { slugifyTurkish } from "@/lib/tatildeyiz-next-data";
@@ -35,8 +36,6 @@ const GREETINGS = new Set([
   "selamunaleykum",
   "sa",
   "s.a",
-  "iyi gunler",
-  "iyi aksamlar",
   "gunaydin",
   "kolay gelsin",
   "hey",
@@ -44,6 +43,19 @@ const GREETINGS = new Set([
   "hi",
   "mrb",
   "slm",
+]);
+
+const FAREWELL_PHRASES = new Set([
+  "iyi gunler",
+  "iyi aksamlar",
+  "hosca kal",
+  "hosca kalin",
+  "gorusuruz",
+  "gorusmek uzere",
+  "kolay gelsin",
+  "kalsin",
+  "birakalim",
+  "vazgectim",
 ]);
 
 function foldGreeting(text: string) {
@@ -64,7 +76,17 @@ function foldGreeting(text: string) {
 
 /** Mesajın tamamı selamlaşmaysa sohbet başa alınır. */
 export function isConversationGreeting(text: string) {
-  return GREETINGS.has(foldGreeting(text));
+  const folded = foldGreeting(text);
+  if (FAREWELL_PHRASES.has(folded)) return false;
+  return GREETINGS.has(folded);
+}
+
+/** Sohbet sonu nezaketi; devam eden talepte yeniden açılış yapılmaz. */
+export function isConversationFarewell(text: string) {
+  const folded = foldGreeting(text);
+  if (!folded || folded.length > 56) return false;
+  if (FAREWELL_PHRASES.has(folded)) return true;
+  return /^(tesekkur|sagol|eyvallah|istemiyorum|vazgec)/.test(folded);
 }
 
 export const POOL_HEATING_INCLUDED_REPLY =
@@ -405,6 +427,22 @@ export function resolveFlowStep(state: AssistantSearchState): AssistantFlowStep 
   return "ready";
 }
 
+/** Telefon beklerken bile tarih/kişi/bölge netse kriter güncellenebilir. */
+export function canRefineSearchCriteria(state: AssistantSearchState) {
+  const step = resolveFlowStep(state);
+  if (step === "ready") return true;
+  if (step !== "awaiting_phone") return false;
+  const settled = settleSearchState(state);
+  return Boolean(
+    settled.checkIn &&
+      settled.checkOut &&
+      !settled.awaitingNights &&
+      (settled.countsCollected || settled.guestsAny || partyCapacity(settled) > 0) &&
+      (settled.amenitiesCollected || (settled.amenityNames?.length ?? 0) > 0) &&
+      (settled.regionAny || (settled.regionSlugs?.length ?? 0) > 0)
+  );
+}
+
 export function extractGuestName(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > 60) return null;
@@ -601,9 +639,9 @@ export function extractStayDates(text: string): {
   );
   if (iso && iso[1] < iso[2]) return { checkIn: iso[1], checkOut: iso[2] };
 
-  // 3/7 eylül, 1-5 ocak 2027, 1 ile 5 ocak
+  // 3/7 eylül, 1-5 ocak 2027, 6-15 ağustos arası
   const sharedMonth = normalized.match(
-    /(\d{1,2})\s*(?:\/|-|ile|ve)\s*(\d{1,2})\s+([a-zA-ZçğıöşüÇĞİÖŞÜ']+)(?:\s+(20\d{2}|\d{2}))?/u
+    /(\d{1,2})\s*(?:\/|-|ile|ve)\s*(\d{1,2})\s+([a-zA-ZçğıöşüÇĞİÖŞÜ']+)(?:\s+aras[ıi](?:nda)?)?(?:\s+(20\d{2}|\d{2}))?/iu
   );
   if (sharedMonth) {
     const month = normalizeMonthName(sharedMonth[3]);
@@ -618,10 +656,10 @@ export function extractStayDates(text: string): {
     }
   }
 
-  // eylül 3-7 / Eylül 3 - 7 2026
+  // eylül 3-7 / Ağustos 6-15 arası
   const monthFirst = normalized.match(
     new RegExp(
-      String.raw`(?:^|[^\p{L}])(${MONTH_NAME_RE})\s+(\d{1,2})\s*(?:-|ile|ve)\s*(\d{1,2})(?:\s+(20\d{2}|\d{2}))?`,
+      String.raw`(?:^|[^\p{L}])(${MONTH_NAME_RE})\s+(\d{1,2})\s*(?:-|ile|ve)\s*(\d{1,2})(?:\s+aras[ıi](?:nda)?)?(?:\s+(20\d{2}|\d{2}))?`,
       "iu"
     )
   );
@@ -1146,6 +1184,8 @@ function mentionsMonthName(text: string) {
 
 /** "Ocak başı" gibi günü belli olmayan dönem. */
 export function isVagueStayPeriod(text: string) {
+  if (regionHitsInText(text).length > 0) return false;
+  if (extractExcludedFacilityCategories(text).length > 0) return false;
   if (
     extractStayDates(text) ||
     extractRelativeStay(text) ||
@@ -1608,7 +1648,58 @@ function mentionsRegionName(text: string, name: string) {
   ).test(foldedText);
 }
 
+/** "Antalya civarı", "Kaş yakını" gibi ifadeler. */
+function regionAroundHitsInText(text: string) {
+  const folded = foldRegionText(withoutChildAges(text));
+  const match = folded.match(
+    /([a-zçğıöşü]{3,})\s+(civari|civarı|civarinda|civarinda|yakini|yakını|bolgesi|bölgesi|bolge|bölge)/
+  );
+  if (!match?.[1]) return [];
+  const needle = match[1];
+  const hits: AssistantRegionNode[] = [];
+  for (const [alias, slug] of Object.entries(REGION_ALIASES)) {
+    if (foldRegionText(alias) !== needle && !foldRegionText(alias).startsWith(needle)) continue;
+    const node = regionCatalog.find((region) => region.slug === slug);
+    if (node) hits.push(node);
+  }
+  for (const region of regionCatalog) {
+    const name = foldRegionText(region.name);
+    if (name === needle || name.startsWith(`${needle} `)) hits.push(region);
+  }
+  const seen = new Set<string>();
+  return hits.filter((hit) => {
+    if (seen.has(hit.slug)) return false;
+    seen.add(hit.slug);
+    return true;
+  });
+}
+
+/** "Bungalov olmasın" → bungalow tipini dışla. */
+export function extractExcludedFacilityCategories(text: string): string[] {
+  const folded = foldTr(text);
+  if (!/bungalov/.test(folded)) return [];
+  if (
+    !/olmasin|istemiyor|istemiyoruz|yok|degil|haric|hariç|cikmasin|gonderme|olmasın/.test(
+      folded
+    ) &&
+    !/\bbungalov\s+olmas/.test(folded)
+  ) {
+    return [];
+  }
+  return ["Bungalov"];
+}
+
+function mergeExcludedFacilityCategories(
+  current: string[] | undefined,
+  additions: string[]
+) {
+  if (!additions.length) return current;
+  return [...new Set([...(current ?? []), ...additions])];
+}
+
 function regionHitsInText(text: string) {
+  const around = regionAroundHitsInText(text);
+  if (around.length > 0) return around;
   const hits: AssistantRegionNode[] = [];
   for (const [alias, slug] of Object.entries(REGION_ALIASES)) {
     if (!mentionsRegionName(text, alias)) continue;
@@ -2338,6 +2429,14 @@ export function applyCriterionUpdate(
   }
   if (mentioned.length > 0 && !rejectsAmenity) next.economicSearch = false;
 
+  const excluded = extractExcludedFacilityCategories(text);
+  if (excluded.length > 0) {
+    next.excludeFacilityCategoryNames = mergeExcludedFacilityCategories(
+      next.excludeFacilityCategoryNames,
+      excluded
+    );
+  }
+
   if (next.amenityNames?.length) {
     next.amenityNames = omitCalendarMonthAmenities(next.amenityNames);
   }
@@ -2360,7 +2459,9 @@ export function searchCriteriaChanged(
     before.regionAny !== after.regionAny ||
     (before.partySizes ?? []).join(",") !== (after.partySizes ?? []).join(",") ||
     (before.regionSlugs ?? []).join(",") !== (after.regionSlugs ?? []).join(",") ||
-    (before.amenityNames ?? []).join(",") !== (after.amenityNames ?? []).join(",")
+    (before.amenityNames ?? []).join(",") !== (after.amenityNames ?? []).join(",") ||
+    (before.excludeFacilityCategoryNames ?? []).join(",") !==
+      (after.excludeFacilityCategoryNames ?? []).join(",")
   );
 }
 
@@ -2984,6 +3085,18 @@ export function processFlowStep(
     return finishTurn(buildFlowReply(nextStep, nextState), nextState, false);
   }
 
+  if (
+    isConversationFarewell(userText) &&
+    (requestAlreadyStarted(state) || (state.sentVillaIds?.length ?? 0) > 0)
+  ) {
+    return {
+      handled: true,
+      reply: ASSISTANT_FAREWELL_REPLY,
+      state,
+      readyToSearch: false,
+    };
+  }
+
   if (isPoolHeatingIncludedQuestion(userText)) {
     return {
       handled: true,
@@ -3190,11 +3303,13 @@ export function processFlowStep(
     }
   }
 
-  if (step === "ready") {
+  if (canRefineSearchCriteria(state)) {
     if (isAssistantMoreOptionsRequest(userText)) return { handled: false };
     const updated = applyCriterionUpdate(state, userText);
     const continues =
-      regionSlugsInText(userText).length > 0 || Boolean(extractStayDates(userText));
+      regionSlugsInText(userText).length > 0 ||
+      Boolean(extractStayDates(userText)) ||
+      extractExcludedFacilityCategories(userText).length > 0;
     if (!searchCriteriaChanged(state, updated) && !continues) return { handled: false };
     const nextState: AssistantSearchState = withPairAdults({
       ...updated,

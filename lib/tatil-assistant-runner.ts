@@ -22,7 +22,6 @@ import {
   ASSISTANT_MAX_MORE_ROUNDS,
   ASSISTANT_MORE_OPTION_COUNT,
   ASSISTANT_REFRESH_CRITERIA_MESSAGE,
-  ASSISTANT_UPDATE_HINT_MESSAGE,
   buildAssistantLookingMessage,
   formatAssistantVillaOfferMessage,
   formatAssistantVillaSummary,
@@ -41,6 +40,7 @@ import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
 import { isGenericPoolRequestName } from "@/lib/villa-pool-amenities";
 import {
   applyCriterionUpdate,
+  canRefineSearchCriteria,
   amenitiesForPartyKind,
   assistantPartySizeWindow,
   assistantPlaceName,
@@ -49,6 +49,8 @@ import {
   rememberRegionTrail,
   buildConsultantOpening,
   isConversationGreeting,
+  isConversationFarewell,
+  searchCriteriaChanged,
   usablePersonName,
   buildFlowReply,
   extractGuestPhone,
@@ -336,7 +338,19 @@ async function deliverAssistantOffers(input: {
       : { ...input.searchState, amenityNames: cleanedAmenities };
   const domain = searchState.publicDomain || TATILDEYIZ_PUBLIC_DOMAIN;
   const brand = searchState.publicBrand || "Tatildeyiz";
-  const facilityCategoryAny = getPublicSiteFacilityCategories(searchState.siteKey);
+  const excludeFacilityCategories = new Set(
+    searchState.excludeFacilityCategoryNames ?? []
+  );
+  const facilityCategoryAny = getPublicSiteFacilityCategories(
+    searchState.siteKey
+  ).filter((name) => !excludeFacilityCategories.has(name));
+
+  function passesFacilityExcludes(item: AvailabilitySearchResultItem) {
+    if (excludeFacilityCategories.size === 0) return true;
+    return !item.facilityCategories.some((name) =>
+      excludeFacilityCategories.has(name)
+    );
+  }
 
   if (
     !searchState.checkIn ||
@@ -416,7 +430,7 @@ async function deliverAssistantOffers(input: {
       facilityCategoryAny,
     });
     for (const item of pricedAssistantVillas(results)) {
-      if (sent.has(item.id) || byId.has(item.id)) continue;
+      if (!passesFacilityExcludes(item) || sent.has(item.id) || byId.has(item.id)) continue;
       byId.set(item.id, { ...item, partySize: item.guests || 0 });
     }
   }
@@ -432,7 +446,7 @@ async function deliverAssistantOffers(input: {
       facilityCategoryAny,
     });
     for (const item of pricedAssistantVillas(results)) {
-      if (sent.has(item.id) || byId.has(item.id)) continue;
+      if (!passesFacilityExcludes(item) || sent.has(item.id) || byId.has(item.id)) continue;
       byId.set(item.id, { ...item, partySize });
     }
   }
@@ -1009,32 +1023,75 @@ export async function processAssistantMessage(
     searchState.guestPhone?.trim() ||
     conversation.guestPhone?.trim() ||
     input.guestPhone?.trim();
-  if (searchState.checkIn && (partyCapacity(searchState) > 0 || searchState.guestsAny) && !isConversationGreeting(userText)) {
-    const reply =
-      ASSISTANT_UPDATE_HINT_MESSAGE;
-    await prisma.tatilAssistantConversation.update({
-      where: { id: conversation.id },
-      data: {
-        guestName: persistedGuestName(searchState.guestName, conversation.guestName),
-        guestPhone: phone ?? conversation.guestPhone,
-        searchState,
-      },
-    });
-    await prisma.tatilAssistantMessage.create({
-      data: {
+  if (
+    searchState.checkIn &&
+    (partyCapacity(searchState) > 0 || searchState.guestsAny) &&
+    !isConversationGreeting(userText) &&
+    !isConversationFarewell(userText) &&
+    canRefineSearchCriteria(searchState)
+  ) {
+    setAssistantFeatureCatalog(featureCatalog);
+    setAssistantRegionCatalog(regionCatalog);
+    const updated = applyCriterionUpdate(searchState, userText);
+    setAssistantFeatureCatalog([]);
+    setAssistantRegionCatalog([]);
+    if (searchCriteriaChanged(searchState, updated)) {
+      const nextState: AssistantSearchState = {
+        ...updated,
+        helpAsked: true,
+        sentVillaIds: [],
+        moreOptionRounds: 0,
+      };
+      const finalized = await deliverAssistantOffers({
+        searchState: nextState,
+        phone,
+        more: false,
+      });
+      const shownReply =
+        channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+      await prisma.tatilAssistantConversation.update({
+        where: { id: conversation.id },
+        data: {
+          guestName: persistedGuestName(
+            finalized.searchState.guestName,
+            conversation.guestName
+          ),
+          guestPhone: phone ?? conversation.guestPhone,
+          searchState: finalized.searchState,
+        },
+      });
+      await prisma.tatilAssistantMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: "assistant",
+          content: shownReply,
+          metadata: {
+            shareUrl: finalized.shareUrl,
+            whatsappSent: finalized.whatsappSent,
+            villaCount: finalized.searchResults.length,
+            flowStep: resolveFlowStep(finalized.searchState),
+          },
+        },
+      });
+      await rememberReminder({
         conversationId: conversation.id,
-        role: "assistant",
-        content: reply,
-      },
-    });
-    if (phone) {
-      try {
-        await sendAssistantWhatsAppMessage(phone, reply);
-      } catch {
-        return { conversationId: conversation.id, reply, whatsappSent: false };
-      }
+        phone,
+        guestName: persistedGuestName(
+          finalized.searchState.guestName,
+          conversation.guestName
+        ),
+        searchState: finalized.searchState,
+        offeredCount: finalized.searchResults.length,
+        reply: shownReply,
+      });
+      return {
+        conversationId: conversation.id,
+        reply: shownReply,
+        shareUrl: finalized.shareUrl,
+        whatsappSent: finalized.whatsappSent,
+        villas: channel === "web" ? finalized.villas : undefined,
+      };
     }
-    return { conversationId: conversation.id, reply, whatsappSent: Boolean(phone) };
   }
   setAssistantFeatureCatalog(featureCatalog);
   setAssistantRegionCatalog(regionCatalog);

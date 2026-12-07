@@ -126,6 +126,9 @@ export function assistantMissingPriceMessage(place: string) {
 export const ASSISTANT_UPDATE_HINT_MESSAGE =
   "Tarih, kişi sayısı, bölge ya da bir özellik yazarsanız seçeneklere birlikte bakalım.";
 
+export const ASSISTANT_FAREWELL_REPLY =
+  "Teşekkür ederiz. Tatil planınız netleştiğinde yazmanız yeterli; size yardımcı olmaktan memnuniyet duyarız. İyi günler dileriz.";
+
 export function turkishLocative(name: string) {
   const lower = name.toLocaleLowerCase("tr-TR");
   const vowels = "aıoueiöü";

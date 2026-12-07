@@ -4,13 +4,20 @@ import {
   extractRelativeStay,
   extractMonthWeekCheckIn,
   extractShorthandParty,
+  extractStayDates,
+  extractExcludedFacilityCategories,
+  isVagueStayPeriod,
+  isConversationFarewell,
   AWAY_AUTO_REPLY,
   PLANNING_PAUSE_REPLIES,
   isPlanningPause,
   processFlowStep,
   unknownServicePlace,
   setAssistantRegionCatalog,
+  searchCriteriaChanged,
+  applyCriterionUpdate,
 } from "../lib/tatil-assistant-flow";
+import { ASSISTANT_FAREWELL_REPLY } from "../lib/tatil-assistant-format";
 import type { AssistantSearchState } from "../lib/tatil-assistant-types";
 
 const now = new Date(2026, 10, 19);
@@ -370,6 +377,68 @@ if (weekPhrase.handled) {
   assert.equal(weekPhrase.state.awaitingNights, true);
   assert.equal(weekPhrase.state.checkOut, undefined);
 }
+setAssistantRegionCatalog([]);
+
+const augustNow = new Date(2026, 11, 7);
+assert.deepEqual(extractStayDates("6-15 ağustos"), {
+  checkIn: "2027-08-06",
+  checkOut: "2027-08-15",
+});
+assert.deepEqual(extractStayDates("Ağustos 6-15 arası"), {
+  checkIn: "2027-08-06",
+  checkOut: "2027-08-15",
+});
+assert.deepEqual(extractExcludedFacilityCategories("Bungalov olmasın"), [
+  "Bungalov",
+]);
+assert.equal(isVagueStayPeriod("Antalya civarı istiyorum"), false);
+
+setAssistantRegionCatalog([
+  { id: "antalya", parentId: null, level: "IL", name: "Antalya", slug: "antalya" },
+]);
+
+const cihanReady: AssistantSearchState = {
+  guestName: "Cihan",
+  helpAsked: true,
+  checkIn: "2027-08-06",
+  checkOut: "2027-08-15",
+  adults: 2,
+  children: 2,
+  countsCollected: true,
+  partyKind: "family",
+  regionAny: true,
+  amenitiesCollected: true,
+  phoneCollected: true,
+  guestPhone: "+905551234567",
+  sentVillaIds: ["v1", "v2"],
+};
+
+const noBungalov = processFlowStep("Bungalov olmasın", cihanReady, undefined, augustNow);
+assert.equal(noBungalov.handled, true);
+if (noBungalov.handled) {
+  assert.equal(noBungalov.readyToSearch, true);
+  assert.deepEqual(noBungalov.state.excludeFacilityCategoryNames, ["Bungalov"]);
+}
+
+const antalya = processFlowStep("Antalya civarı istiyorum", cihanReady, undefined, augustNow);
+assert.equal(antalya.handled, true);
+if (antalya.handled) {
+  assert.equal(antalya.readyToSearch, true);
+  assert.deepEqual(antalya.state.regionSlugs, ["antalya"]);
+  assert.equal(antalya.state.regionAny, false);
+}
+
+const farewell = processFlowStep("İyi günler", cihanReady, undefined, augustNow);
+assert.equal(farewell.handled, true);
+if (farewell.handled) {
+  assert.equal(farewell.reply, ASSISTANT_FAREWELL_REPLY);
+  assert.equal(farewell.readyToSearch, false);
+}
+assert.equal(isConversationFarewell("İyi günler"), true);
+
+const before = applyCriterionUpdate(cihanReady, "Bungalov olmasın");
+assert.equal(searchCriteriaChanged(cihanReady, before), true);
+
 setAssistantRegionCatalog([]);
 
 console.log("assistant relative stay smoke ok");

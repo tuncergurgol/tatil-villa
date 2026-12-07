@@ -46,6 +46,8 @@ export type AssistantSearchState = {
   /** Özellik istenmedi. En uygun fiyatlı villalar gönderilir. */
   economicSearch?: boolean;
   amenityNames?: string[];
+  /** "Bungalov olmasın" gibi dışlanacak tesis kategorileri veya tip adları. */
+  excludeFacilityCategoryNames?: string[];
   amenitiesCollected?: boolean;
   /** Son arama bu özelliklerle villa bulamadı. Yeni özellik eski listeyi değiştirir. */
   unmetAmenities?: boolean;
