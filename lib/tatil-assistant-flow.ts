@@ -109,9 +109,10 @@ export function assistantStoredCriteriaComplaintReply(
       /\b(tarihi?|gunu)\s+(yaz|soyle)/.test(folded));
 
   const regionLabel =
-    state.regionSlugs?.length === 1
-      ? assistantPlaceName(state.regionSlugs[0] ?? "") || state.regionSlugs[0]
-      : null;
+    assistantPlaceName(state) ||
+    (state.regionSlugs?.length === 1
+      ? (state.regionSlugs[0] ?? "").replace(/-/g, " ")
+      : null);
   const regionSaved =
     (state.regionSlugs?.length ?? 0) > 0 || Boolean(state.regionAny);
   const regionComplaint =
