@@ -75,17 +75,42 @@ export function buildRegionListingSeo(input: {
   const unit = unitWord(input.siteKey);
   const units = unitWordPlural(input.siteKey);
   const name = input.regionName.trim();
+  const brand = input.brandName?.trim() || "";
+  const fallbackLead = (() => {
+    switch (input.siteKey) {
+      case "balayi-villacisi":
+        return `${brand ? `${brand} ile ` : ""}${name} bölgesinde çiftlere özel ${input.villaCount} balayı ${unit} seçeneği listeliyoruz. Jakuzi, deniz manzarası ve mahremiyet filtreleriyle romantik tatilinizi planlayın.`;
+      case "tatil-villacisi":
+        return `${brand ? `${brand} portföyünde ` : ""}${name} için ${input.villaCount} aile ve arkadaş grubuna uygun ${unit} bulunur. Kapasite ve havuz tipine göre filtreleyerek konforlu bir tatil seçin.`;
+      case "glamping-turkey":
+        return `${name} ve çevresinde ${input.villaCount} bungalov/dome seçeneği ${brand ? `(${brand})` : ""} ile doğa içinde konaklama. Otel veya tur ürünü bu markada listelenmez.`;
+      default:
+        return `${name} bölgesinde ${input.villaCount} aktif ${unit} seçeneği sunuyoruz. Özel havuz, deniz manzarası, balayı ve aile tatili için filtreleyerek size uygun evi hızla bulabilirsiniz.`;
+    }
+  })();
   const fallback = [
-    `${name} bölgesinde ${input.villaCount} aktif ${unit} seçeneği sunuyoruz. Özel havuz, deniz manzarası, balayı ve aile tatili için filtreleyerek size uygun evi hızla bulabilirsiniz.`,
+    fallbackLead,
     `${name} ${units} için giriş-çıkış saatleri, depozito ve minimum konaklama süresi ilan bazında değişir. Rezervasyon öncesi takvim ve iptal koşullarını kontrol etmenizi öneririz.`,
-    `Aynı bölgede farklı konseptleri karşılaştırmak için ısıtmalı havuz, jakuzi veya muhafazakar düzen gibi kategori sayfalarını kullanın. Detaylı gezi ipuçları için ${name} rehberine göz atabilirsiniz.`,
+    `Aynı bölgede farklı konseptleri karşılaştırmak için kategori ve tema sayfalarını kullanın. Detaylı gezi ipuçları için ${name} rehberine göz atabilirsiniz.`,
   ];
   const fromCms = paragraphsFromLongText(
     input.longDescription || input.seoDescription || "",
     fallback
   );
 
-  const faqs: ListingSeoFaq[] = [
+  const faqs: ListingSeoFaq[] = [];
+  if (input.siteKey === "balayi-villacisi") {
+    faqs.push({
+      question: `${name}'da balayı ${unit} seçerken nelere dikkat etmeliyiz?`,
+      answer: `Çift kişilik düzen, jakuzi veya ısıtmalı havuz, ev içi mahremiyet ve fotoğraflardaki manzara satırını birlikte değerlendirin. ${brand || "Balayı Villacısı"} ekibi ön rezervasyon sonrası özel isteklerinizi villacı ile paylaşır.`,
+    });
+  } else if (input.siteKey === "glamping-turkey") {
+    faqs.push({
+      question: `${name} bungalov ve dome konaklama kimler için uygun?`,
+      answer: `Doğa içinde sakin kaçamak arayan çiftler ve küçük gruplar için uygundur. Bu hostta otel, paket tur veya bilet satışı yoktur; yalnızca glamping tesisleri listelenir.`,
+    });
+  }
+  faqs.push(
     {
       question: `${name}'da ${unit} fiyatları neye göre değişir?`,
       answer: `Fiyatlar sezon, kişi kapasitesi, havuz tipi ve konuma göre değişir. Yüksek sezonda (özellikle Temmuz-Ağustos) gece fiyatı yükselir; erken rezervasyon ve esnek tarihlerle daha uygun seçenekler bulunabilir. Listede gördüğünüz rakamlar güncel dönem fiyatıdır.`,
@@ -101,8 +126,8 @@ export function buildRegionListingSeo(input: {
     {
       question: `${name} tatilinde araç gerekli mi?`,
       answer: `Merkeze ve plaja yürüme mesafesindeki villalarda araç şart olmayabilir; yayvan yerleşimde veya koy turları planlıyorsanız araç kiralama konforu artırır. İlan mesafelerini haritadan kontrol edin.`,
-    },
-  ];
+    }
+  );
 
   const relatedLinks: ListingSeoPayload["relatedLinks"] = [
     { href: buildGuidePath(input.regionSlug), label: `${name} gezi rehberi` },

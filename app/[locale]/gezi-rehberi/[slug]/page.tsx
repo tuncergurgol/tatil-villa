@@ -25,7 +25,7 @@ import {
   buildBreadcrumbListJsonLd,
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
-import { publicIndexingRobots } from "@/lib/public-indexing";
+import { publicPageRobots } from "@/lib/public-page-robots";
 import { getCuratedRegionSeoGuide } from "@/lib/seo-region-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { prisma } from "@/lib/db";
@@ -41,7 +41,9 @@ export async function generateMetadata({
   const company = await getCompanySettings();
   const site = await getPublicSiteProfile(company);
   const region = await getRegionBySlug(slug, site.key);
-  if (!region) return { title: "Rehber", robots: publicIndexingRobots(false) };
+  if (!region) {
+    return { title: "Rehber", robots: publicPageRobots(locale, buildGuidePath(slug), false) };
+  }
 
   const curated =
     locale === "tr"
@@ -63,7 +65,7 @@ export async function generateMetadata({
     title,
     description,
     alternates: buildPublicAlternates(locale, buildGuidePath(slug)),
-    robots: publicIndexingRobots(true),
+    robots: publicPageRobots(locale, buildGuidePath(slug), true),
   };
 }
 

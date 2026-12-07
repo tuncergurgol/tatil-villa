@@ -9,7 +9,7 @@ import { getPublicListingCopy } from "@/lib/public-listing-copy";
 import { getCompanySettings } from "@/lib/queries/company-settings";
 import { getVillaSearchResults } from "@/lib/queries/villas";
 import { getPublicSiteProfile } from "@/lib/public-site-profile";
-import { publicIndexingRobots } from "@/lib/public-indexing";
+import { publicPageRobots } from "@/lib/public-page-robots";
 import {
   buildBreadcrumbListJsonLd,
   buildCollectionPageJsonLd,
@@ -45,13 +45,13 @@ export async function generateMetadata({
       ? getCuratedTemaGuide(slug, site.key, site.brandName)
       : null;
   if (!guide) {
-    return { title: "Tema", robots: publicIndexingRobots(false) };
+    return { title: "Tema", robots: publicPageRobots(locale, temaPath(slug), false) };
   }
   return {
     title: guide.title,
     description: guide.description,
     alternates: buildPublicAlternates(locale, temaPath(slug)),
-    robots: publicIndexingRobots(true),
+    robots: publicPageRobots(locale, temaPath(slug), true),
   };
 }
 

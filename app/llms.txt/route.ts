@@ -26,8 +26,10 @@ export async function GET() {
     brandName: site.brandName,
     description: site.seoDescription,
     villaCount,
+    siteKey: site.key,
     listingNoun: copy.singular.toLowerCase(),
     listingPlural: copy.plural,
+    documentNo: settings.tursabNo,
   });
 
   return new NextResponse(body, {

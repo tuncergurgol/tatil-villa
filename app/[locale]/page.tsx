@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { buildPublicAlternates } from "@/lib/i18n/hreflang";
-import { homeSeo } from "@/lib/i18n/international-seo";
+import { resolvePublicHomeSeo } from "@/lib/i18n/site-home-seo";
 import HomeHero from "@/components/home/HomeHero";
 import HomeBelowFold from "@/components/home/HomeBelowFold";
 import Theme2Home from "@/components/theme-2/Theme2Home";
@@ -17,7 +17,9 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getLocale();
-  const seo = homeSeo(locale);
+  const company = await getCompanySettings();
+  const site = await getPublicSiteProfile(company);
+  const seo = resolvePublicHomeSeo(site, locale);
   return {
     title: seo.title,
     description: seo.description,

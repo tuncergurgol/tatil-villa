@@ -29,7 +29,7 @@ import {
   buildCollectionPageJsonLd,
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
-import { publicIndexingRobots } from "@/lib/public-indexing";
+import { publicPageRobots } from "@/lib/public-page-robots";
 import { getCuratedFacilityTopicGuide } from "@/lib/seo-topic-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { villaPublicPath } from "@/lib/villa-public-path";
@@ -46,7 +46,9 @@ export async function generateMetadata({
   const company = await getCompanySettings();
   const site = await getPublicSiteProfile(company);
   const resolved = await resolveSeoCategory(slug, site.key);
-  if (!resolved) return { title: "Kategori", robots: publicIndexingRobots(false) };
+  if (!resolved) {
+    return { title: "Kategori", robots: publicPageRobots(locale, buildCategoryPath(slug), false) };
+  }
 
   const { region, facility } = resolved;
   const facilityLabel = localizeCatalogLabel(facility.name, locale);
@@ -59,9 +61,16 @@ export async function generateMetadata({
           region?.name
         )
       : null;
+  const facilityTitle = (() => {
+    const raw = facility.seoTitle?.trim();
+    if (!raw) return facilityLabel;
+    const foreign = /tatildeyiz/i.test(raw) && site.key !== "tatildeyiz";
+    if (foreign) return region ? `${region.name} ${facilityLabel}` : facilityLabel;
+    return raw;
+  })();
   const title =
     curated?.title ||
-    (region ? `${region.name} ${facilityLabel}` : facility.seoTitle?.trim() || facilityLabel);
+    (region ? `${region.name} ${facilityLabel}` : facilityTitle);
   const description =
     curated?.description ||
     facility.seoDescription?.trim() ||
@@ -83,7 +92,11 @@ export async function generateMetadata({
     title,
     description,
     alternates: buildPublicAlternates(locale, buildCategoryPath(slug)),
-    robots: publicIndexingRobots(isStockIndexable(stock.totalCount)),
+    robots: publicPageRobots(
+      locale,
+      buildCategoryPath(slug),
+      isStockIndexable(stock.totalCount)
+    ),
   };
 }
 

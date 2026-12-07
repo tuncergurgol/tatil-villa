@@ -3,6 +3,7 @@ import { getAuthSecret } from "@/lib/auth-secret";
 import {
   getPublicSiteMeta,
   listPublicSiteKeys,
+  type BuiltInPublicSiteKey,
   type PublicSiteKey,
 } from "@/lib/public-site-keys";
 
@@ -213,33 +214,54 @@ export function buildWebSiteJsonLd(input: {
     url: input.origin,
     description: input.description || undefined,
     inLanguage: ["tr-TR", "en-GB", "de-DE", "fr-FR", "es-ES", "bg-BG", "el-GR", "zh-CN", "ru-RU"],
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${input.origin}/villalar?q={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 }
+
+const LLMS_AUDIENCE: Partial<Record<BuiltInPublicSiteKey, string>> = {
+  tatildeyiz:
+    "Aileler, kalabalık gruplar ve çiftler; özel havuzlu villa ve bungalov tatili.",
+  "balayi-villacisi":
+    "Balayı ve evlilik yıl dönümü çiftleri; jakuzili ve korunaklı villalar.",
+  "tatil-villacisi":
+    "Aile ve arkadaş grupları; deniz manzaralı ve havuzlu tatil villaları.",
+  "glamping-turkey":
+    "Doğada sakin kaçamak arayan çiftler ve küçük gruplar; bungalov ve dome.",
+};
 
 export function buildLlmsTxt(input: {
   origin: string;
   brandName: string;
   description: string;
   villaCount: number;
+  siteKey: PublicSiteKey;
   listingNoun?: string;
   listingPlural?: string;
+  documentNo?: string | null;
 }): string {
   const origin = input.origin.replace(/\/+$/, "");
   const noun = input.listingNoun ?? "villa";
   const plural = input.listingPlural ?? "Villalar";
+  const audience =
+    LLMS_AUDIENCE[input.siteKey as BuiltInPublicSiteKey] ??
+  LLMS_AUDIENCE.tatildeyiz!;
+  const travelExtras =
+    input.siteKey === "tatildeyiz"
+      ? `- [Turlar](${origin}/tur)
+- [Araç kiralama](${origin}/arac-kiralama)
+`
+      : "";
+  const stockLine =
+    input.siteKey === "glamping-turkey"
+      ? `${input.villaCount} aktif bungalov/dome ilanı (bu hostta yalnızca glamping kategorileri).`
+      : `${input.villaCount} aktif ${noun} ilanı (bu host portföyü; diğer markalarla sayı farklı olabilir).`;
+
   return `# ${input.brandName}
 
 > ${input.description}
 
-Türkiye'de kiralık ${noun}, bungalov ve tatil evi rezervasyonu. ${input.villaCount} ${noun} ilanı.
+${stockLine}
+${input.documentNo?.trim() ? `TÜRSAB belge no: ${input.documentNo.trim()}.` : ""}
+Hedef kitle: ${audience}
 
 ## Kaynaklar
 
@@ -248,18 +270,16 @@ Türkiye'de kiralık ${noun}, bungalov ve tatil evi rezervasyonu. ${input.villaC
 - [Blog](${origin}/blog)
 - [Yorumlar](${origin}/yorumlar)
 - [SSS](${origin}/sik-sorulan-sorular)
-- [Turlar](${origin}/tur)
-- [Araç kiralama](${origin}/arac-kiralama)
-- [Sitemap](${origin}/sitemap.xml)
+${travelExtras}- [Sitemap](${origin}/sitemap.xml)
 - [RSS](${origin}/rss.xml)
 - [Tam içerik listesi](${origin}/llms-full.txt)
 - [AI keşif (well-known)](${origin}/.well-known/llms.txt)
 
 ## Notlar
 
-- Kanonik dil Türkçe'dir. /en /de /fr gibi dil önekleri kopyadır; dizine eklenmez.
-- Filtreli /villalar? URL'leri kopya arama sonuçlarıdır.
-- Rezervasyon ve fiyat için ${noun} detay sayfalarını kullanın.
+- Kanonik dil Türkçe'dir. /en /de /fr gibi öneklerde çevrilmemiş kategori, gezi rehberi ve tema sayfaları dizine eklenmez; sitemap yalnızca indekslenen dil sürümlerini listeler.
+- Filtreli /villalar? (q, tarih, filtre) arama sonuçlarıdır; yalnızca bölge slug içeren sade listeler indekslenir.
+- Rezervasyon ve fiyat için ilan detay sayfalarını kullanın.
 `;
 }
 

@@ -17,6 +17,7 @@ import {
   buildGuidePath,
 } from "@/lib/seo-matrix";
 import { SEO_TEMA_SLUGS } from "@/lib/seo-topic-guides";
+import { shouldNoindexPublicUrl } from "@/lib/public-indexing";
 
 export function absolutePublicUrl(origin: string, path: string): string {
   if (!path || path === "/") return origin;
@@ -145,6 +146,20 @@ export async function getPublicIndexablePages(
   );
 
   const copy = getPublicListingCopy(siteKey);
+  const travelOnlyTatildeyiz = new Set([
+    "/tur",
+    "/tur/liste",
+    "/vip-transfer",
+    "/arac-kiralama",
+    "/bilet/ara",
+    "/bilet/satinal",
+    "/bilet/sonuc",
+    "/otel",
+    "/feribot",
+  ]);
+  const staticForSite = STATIC_PATHS.filter(
+    (item) => siteKey === "tatildeyiz" || !travelOnlyTatildeyiz.has(item.path)
+  );
   const sitePaths =
     siteKey === "tatildeyiz"
       ? [
@@ -156,8 +171,16 @@ export async function getPublicIndexablePages(
           },
         ]
       : [];
+  const tourEntries =
+    siteKey === "tatildeyiz"
+      ? tours.map((tour) => ({
+          url: absolutePublicUrl(origin, `/tur/${tour.slug}`),
+          title: tour.title,
+          lastModified: tour.updatedAt,
+        }))
+      : [];
   return [
-    ...[...STATIC_PATHS, ...sitePaths].map((item) => ({
+    ...[...staticForSite, ...sitePaths].map((item) => ({
       url: absolutePublicUrl(origin, item.path),
       title:
         item.path === "/villalar" ? copy.plural : item.title,
@@ -189,11 +212,7 @@ export async function getPublicIndexablePages(
         title: page.title,
         lastModified: page.updatedAt,
       })),
-    ...tours.map((tour) => ({
-      url: absolutePublicUrl(origin, `/tur/${tour.slug}`),
-      title: tour.title,
-      lastModified: tour.updatedAt,
-    })),
+    ...tourEntries,
     ...regions.map((region) => ({
       url: absolutePublicUrl(
         origin,
@@ -287,7 +306,11 @@ export async function buildPublicSitemap(
     return locales.flatMap((locale) => {
       const href = languages[localeToBcp47(locale)];
       if (!href) return [];
-      return [{ url: href, ...shared }];
+      const relative = href.startsWith(origin)
+        ? href.slice(origin.length) || "/"
+        : href;
+      if (shouldNoindexPublicUrl(relative)) return [];
+      return [{ url: href.startsWith("http") ? href : absolutePublicUrl(origin, href), ...shared }];
     });
   });
 }

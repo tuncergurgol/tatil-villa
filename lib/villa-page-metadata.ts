@@ -34,16 +34,31 @@ function normalizeDomain(domain: string): string {
     .replace(/\/+$/, "");
 }
 
-function resolveVillaPageTitle(villa: VillaMetadataSource, domain: string): string {
-  const cleanDomain = normalizeDomain(domain);
+function titleAlreadyIncludesBrand(seoTitle: string, brand: string, domain: string) {
+  const folded = seoTitle.toLocaleLowerCase("tr-TR");
+  const brandFold = brand.toLocaleLowerCase("tr-TR");
+  const domainFold = normalizeDomain(domain).toLocaleLowerCase("tr-TR");
+  const apex = domainFold.replace(/^www\./, "");
+  return (
+    folded.includes(brandFold) ||
+    folded.includes(domainFold) ||
+    folded.includes(apex)
+  );
+}
+
+function resolveVillaPageTitle(
+  villa: VillaMetadataSource,
+  site: PublicSiteProfile
+): string {
+  const brand = site.brandName.trim() || normalizeDomain(site.domain);
   const seoTitle = villa.seoTitle?.trim();
   if (seoTitle) {
-    if (seoTitle.toLowerCase().includes(cleanDomain.toLowerCase())) {
+    if (titleAlreadyIncludesBrand(seoTitle, brand, site.domain)) {
       return seoTitle;
     }
-    return `${seoTitle} | ${cleanDomain}`;
+    return `${seoTitle} | ${brand}`;
   }
-  return `${villa.name} | ${cleanDomain}`;
+  return `${villa.name} | ${brand}`;
 }
 
 function resolveVillaPageDescription(
@@ -65,7 +80,7 @@ export function buildVillaDetailMetadata(
 ): Metadata {
   const metadataBase = resolveMetadataBase(site.domain);
   const domain = metadataBase.host;
-  const title = resolveVillaPageTitle(villa, domain);
+  const title = resolveVillaPageTitle(villa, site);
   const description = resolveVillaPageDescription(villa, site.key);
   const showcase = getVillaShowcaseImage({
     image: villa.image ?? "",
