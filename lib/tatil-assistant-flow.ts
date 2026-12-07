@@ -89,6 +89,68 @@ export function isConversationFarewell(text: string) {
   return /^(tesekkur|sagol|eyvallah|istemiyorum|vazgec)/.test(folded);
 }
 
+/** Kayıtlı tarih/bölge varken "tarihi yazdım ya" gibi itirazlara çözüm odaklı yanıt. */
+export function assistantStoredCriteriaComplaintReply(
+  state: AssistantSearchState,
+  userText: string
+): { reply: string; readyToSearch: boolean } | null {
+  const folded = foldTr(userText);
+  if (!folded || folded.length > 140) return null;
+  if (isConversationFarewell(userText) || isConversationGreeting(userText)) return null;
+
+  const datesSaved = Boolean(
+    state.checkIn && state.checkOut && !state.awaitingNights
+  );
+  const dateComplaint =
+    datesSaved &&
+    (/(tarih|gun|hafta).*(yazd|soyled|verd|belirt|gonderd|ilet)|zaten.*tarih|tarih.*yazd.*ya|yazdim.*ya/.test(
+      folded
+    ) ||
+      /\b(tarihi?|gunu)\s+(yaz|soyle)/.test(folded));
+
+  const regionLabel =
+    state.regionSlugs?.length === 1
+      ? assistantPlaceName(state.regionSlugs[0] ?? "") || state.regionSlugs[0]
+      : null;
+  const regionSaved =
+    (state.regionSlugs?.length ?? 0) > 0 || Boolean(state.regionAny);
+  const regionComplaint =
+    regionSaved &&
+    /(bolge|civari|civar|semt).*(yazd|soyled|verd)|zaten.*(bolge|civar)|yazdim.*ya/.test(
+      folded
+    );
+
+  if (!dateComplaint && !regionComplaint) return null;
+
+  const range =
+    datesSaved && state.checkIn && state.checkOut
+      ? formatDateRangeDisplay(state.checkIn, state.checkOut)
+      : null;
+
+  let reply: string;
+  if (dateComplaint && regionComplaint && range) {
+    const where = regionLabel ? `${regionLabel} bölgesi` : "bölge tercihiniz";
+    reply = `Haklısınız; ${range} tarihleriniz ve ${where} kayıtlı. İsterseniz bungalov hariç veya başka bir özellik yazın, listeyi hemen güncelleyeyim.`;
+  } else if (dateComplaint && range) {
+    reply = `Haklısınız, ${range} tarihleriniz zaten kayıtlı. Bölge veya özellik (örneğin bungalov olmasın) yazarsanız seçenekleri buna göre yenilerim.`;
+  } else if (regionComplaint) {
+    const where = regionLabel
+      ? `${regionLabel} tercihiniz`
+      : "Bölge tercihiniz";
+    reply = `${where} notumda. Tarih veya ek özellik değişikliği varsa yazmanız yeterli.`;
+  } else {
+    return null;
+  }
+
+  const wantsFreshOffers = /(paylas|gonder|goster|bak|guncelle|yenile|listele)/.test(
+    folded
+  );
+  const readyToSearch =
+    wantsFreshOffers && canRefineSearchCriteria(state);
+
+  return { reply, readyToSearch };
+}
+
 export const POOL_HEATING_INCLUDED_REPLY =
   "Havuz Isıtma Bedeli Toplam Tutarın içine dahildir";
 
@@ -2542,6 +2604,9 @@ function buildRetryReply(step: AssistantFlowStep, state: AssistantSearchState) {
     case "awaiting_phone":
       return "WhatsApp numaranızı yazar mısınız?";
     default:
+      if (canRefineSearchCriteria(state)) {
+        return "Anladım. Tarih, bölge veya özellikte değişiklik varsa yazın; listeyi güncelleyeyim.";
+      }
       return buildFlowReply(step, state);
   }
 }
@@ -3310,7 +3375,13 @@ export function processFlowStep(
       regionSlugsInText(userText).length > 0 ||
       Boolean(extractStayDates(userText)) ||
       extractExcludedFacilityCategories(userText).length > 0;
-    if (!searchCriteriaChanged(state, updated) && !continues) return { handled: false };
+    if (!searchCriteriaChanged(state, updated) && !continues) {
+      const complaint = assistantStoredCriteriaComplaintReply(state, userText);
+      if (complaint) {
+        return finishTurn(complaint.reply, state, complaint.readyToSearch);
+      }
+      return { handled: false };
+    }
     const nextState: AssistantSearchState = withPairAdults({
       ...updated,
       helpAsked: true,
@@ -3357,6 +3428,11 @@ export function processFlowStep(
       ? "Rica ederiz. Size uygun villayı seçebilmem için giriş ve çıkış tarihinizi yazar mısınız?"
       : buildFlowReply(step, answerState);
     return finishTurn(reply, answerState, false);
+  }
+
+  const complaint = assistantStoredCriteriaComplaintReply(answerState, userText);
+  if (complaint) {
+    return finishTurn(complaint.reply, answerState, complaint.readyToSearch);
   }
 
   return finishTurn(buildRetryReply(step, answerState), answerState, false);

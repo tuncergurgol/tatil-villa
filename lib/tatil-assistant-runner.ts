@@ -55,6 +55,7 @@ import {
   buildFlowReply,
   extractGuestPhone,
   isPlanningPause,
+  assistantStoredCriteriaComplaintReply,
   processFlowStep,
   resolveFlowStep,
   setAssistantFeatureCatalog,
@@ -1092,37 +1093,103 @@ export async function processAssistantMessage(
         villas: channel === "web" ? finalized.villas : undefined,
       };
     }
+    const complaint = assistantStoredCriteriaComplaintReply(searchState, userText);
+    if (complaint) {
+      let reply = complaint.reply;
+      let nextState = searchState;
+      let shareUrl: string | undefined;
+      let whatsappSent = false;
+      let villas: AssistantVillaCard[] | undefined;
+      if (complaint.readyToSearch) {
+        const finalized = await deliverAssistantOffers({
+          searchState,
+          phone,
+          more: false,
+        });
+        reply =
+          channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+        nextState = finalized.searchState;
+        shareUrl = finalized.shareUrl;
+        whatsappSent = finalized.whatsappSent;
+        villas = channel === "web" ? finalized.villas : undefined;
+      } else if (phone) {
+        try {
+          await sendAssistantWhatsAppMessage(phone, reply);
+          whatsappSent = true;
+        } catch {
+          whatsappSent = false;
+        }
+      }
+      await prisma.tatilAssistantConversation.update({
+        where: { id: conversation.id },
+        data: {
+          guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+          guestPhone: phone ?? conversation.guestPhone,
+          searchState: nextState,
+        },
+      });
+      await prisma.tatilAssistantMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: "assistant",
+          content: reply,
+          metadata: shareUrl
+            ? { shareUrl, whatsappSent, flowStep: resolveFlowStep(nextState) }
+            : { whatsappSent, flowStep: resolveFlowStep(nextState) },
+        },
+      });
+      await rememberReminder({
+        conversationId: conversation.id,
+        phone,
+        guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+        searchState: nextState,
+        offeredCount: complaint.readyToSearch ? 1 : searchState.sentVillaIds?.length ?? 0,
+        reply,
+      });
+      return {
+        conversationId: conversation.id,
+        reply,
+        shareUrl,
+        whatsappSent,
+        villas,
+      };
+    }
   }
   setAssistantFeatureCatalog(featureCatalog);
   setAssistantRegionCatalog(regionCatalog);
   const intake = processFlowStep(
     userText,
-    {
-      guestName: searchState.guestName,
-      guestPhone: phone,
-      phoneCollected: Boolean(phone),
-    },
-    undefined,
+    searchState,
+    previousUserText,
     new Date(),
     turnContext
   );
   setAssistantFeatureCatalog([]);
   setAssistantRegionCatalog([]);
+  const complaintFallback = !intake.handled
+    ? assistantStoredCriteriaComplaintReply(searchState, userText)
+    : null;
   let reply = intake.handled
     ? intake.reply
-    : buildConsultantOpening(searchState);
-  let nextState = intake.handled
-    ? intake.state
-    : {
-        guestName: searchState.guestName,
-        guestPhone: phone,
-        phoneCollected: Boolean(phone),
-      };
+    : complaintFallback?.reply ?? buildConsultantOpening(searchState);
+  let nextState = intake.handled ? intake.state : searchState;
   let whatsappSent = false;
   let shareUrl: string | undefined;
   let villas: AssistantVillaCard[] | undefined;
   let offeredCount = 0;
-  if (intake.handled && intake.readyToSearch) {
+  if (!intake.handled && complaintFallback?.readyToSearch) {
+    const finalized = await deliverAssistantOffers({
+      searchState: nextState,
+      phone,
+      more: false,
+    });
+    nextState = finalized.searchState;
+    reply = channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+    villas = channel === "web" ? finalized.villas : undefined;
+    shareUrl = finalized.shareUrl;
+    whatsappSent = finalized.whatsappSent;
+    offeredCount = finalized.searchResults.length;
+  } else if (intake.handled && intake.readyToSearch) {
     const finalized = await deliverAssistantOffers({
       searchState: nextState,
       phone,

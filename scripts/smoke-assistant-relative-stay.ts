@@ -16,6 +16,7 @@ import {
   setAssistantRegionCatalog,
   searchCriteriaChanged,
   applyCriterionUpdate,
+  assistantStoredCriteriaComplaintReply,
 } from "../lib/tatil-assistant-flow";
 import { ASSISTANT_FAREWELL_REPLY } from "../lib/tatil-assistant-format";
 import type { AssistantSearchState } from "../lib/tatil-assistant-types";
@@ -438,6 +439,20 @@ assert.equal(isConversationFarewell("İyi günler"), true);
 
 const before = applyCriterionUpdate(cihanReady, "Bungalov olmasın");
 assert.equal(searchCriteriaChanged(cihanReady, before), true);
+
+const dateGripe = assistantStoredCriteriaComplaintReply(
+  { ...cihanReady, checkIn: "2027-08-06", checkOut: "2027-08-15" },
+  "Tarih yazdım ya"
+);
+assert.ok(dateGripe?.reply.includes("06.08.2027"));
+assert.equal(dateGripe?.readyToSearch, false);
+
+const gripeTurn = processFlowStep("Tarih yazdım ya", cihanReady, undefined, augustNow);
+assert.equal(gripeTurn.handled, true);
+if (gripeTurn.handled) {
+  assert.ok(gripeTurn.reply.includes("kayıtlı"));
+  assert.equal(gripeTurn.readyToSearch, false);
+}
 
 setAssistantRegionCatalog([]);
 
