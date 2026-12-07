@@ -113,6 +113,7 @@ export type VillaDetailMessages = {
   checkOutDate: string;
   preReservation: string;
   done: string;
+  childOwnerApprovalNotice: string;
   natureTitle: string;
   natureIntro: string;
   naturePestLabel: string;
@@ -251,6 +252,8 @@ const en: VillaDetailMessages = {
   checkOutDate: "Check-out Date",
   preReservation: "Send Pre-Reservation Request",
   done: "Done",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Nature Stay & Pest Control Notice",
   natureIntro:
     "While offering an unforgettable holiday in the heart of nature, we also respect the ecosystem and wildlife around our homes.",
@@ -393,6 +396,8 @@ const tr: VillaDetailMessages = {
   checkOutDate: "Çıkış Tarihi",
   preReservation: "Ön Rezervasyon Talebi Gönder",
   done: "Tamam",
+  childOwnerApprovalNotice:
+    "Villa Sahibinin Çocuk misafir onayı ile Rezervasyon yapılabilir. Bu durum talep oluşturmanıza engel değildir.",
   natureTitle: "🌿 Doğa İçinde Konaklama ve İlaçlama Bilgilendirmesi",
   natureIntro:
     "Doğanın kalbinde unutulmaz bir tatil deneyimi sunarken, evlerimizin bulunduğu ekosisteme ve doğal yaşama da saygı duyuyoruz.",
@@ -536,6 +541,8 @@ const de: VillaDetailMessages = {
   checkOutDate: "Abreisedatum",
   preReservation: "Vorreservierungsanfrage senden",
   done: "Fertig",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Naturaufenthalt & Schädlingsbekämpfung",
   natureIntro:
     "Wir bieten unvergesslichen Urlaub in der Natur und respektieren zugleich das Ökosystem rund um unsere Häuser.",
@@ -677,6 +684,8 @@ const fr: VillaDetailMessages = {
   checkOutDate: "Date de départ",
   preReservation: "Envoyer une demande de pré-réservation",
   done: "OK",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Séjour nature et traitement antiparasitaire",
   natureIntro:
     "Nous offrons des vacances inoubliables au cœur de la nature tout en respectant l'écosystème autour de nos maisons.",
@@ -818,6 +827,8 @@ const es: VillaDetailMessages = {
   checkOutDate: "Fecha de salida",
   preReservation: "Enviar solicitud de prereserva",
   done: "Listo",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Estancia en la naturaleza y control de plagas",
   natureIntro:
     "Ofrecemos vacaciones inolvidables en la naturaleza respetando el ecosistema de nuestros hogares.",
@@ -959,6 +970,8 @@ const bg: VillaDetailMessages = {
   checkOutDate: "Дата на напускане",
   preReservation: "Изпрати заявка за предварителна резервация",
   done: "Готово",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Престой сред природата и борба с вредители",
   natureIntro:
     "Предлагаме незабравима почивка сред природата, като уважаваме екосистемата около домовете ни.",
@@ -1100,6 +1113,8 @@ const el: VillaDetailMessages = {
   checkOutDate: "Ημερομηνία αναχώρησης",
   preReservation: "Αποστολή αιτήματος προκράτησης",
   done: "ΟΚ",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Διαμονή στη φύση και έλεγχος παρασίτων",
   natureIntro:
     "Προσφέρουμε αξέχαστες διακοπές στη φύση σεβόμενοι το οικοσύστημα γύρω από τα σπίτια μας.",
@@ -1235,6 +1250,8 @@ const zh: VillaDetailMessages = {
   checkOutDate: "退房日期",
   preReservation: "发送预预订申请",
   done: "完成",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 自然住宿与虫害防治说明",
   natureIntro: "我们在大自然中提供难忘假期，同时尊重房屋周边的生态系统。",
   naturePestLabel: "虫害防治",
@@ -1372,6 +1389,8 @@ const ru: VillaDetailMessages = {
   checkOutDate: "Дата выезда",
   preReservation: "Отправить запрос на предварительное бронирование",
   done: "Готово",
+  childOwnerApprovalNotice:
+    "You may request a stay with a child subject to the villa owner's approval. You can still submit your request.",
   natureTitle: "🌿 Проживание на природе и обработка от вредителей",
   natureIntro:
     "Мы предлагаем незабываемый отдых на природе и уважаем экосистему вокруг наших домов.",

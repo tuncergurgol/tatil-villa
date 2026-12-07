@@ -80,11 +80,13 @@ import {
   isDateKeyInRange,
   offsetDateKey,
 } from "@/lib/villa-period-selection";
+import { ownerApprovedChildGuestNoticeVisible } from "@/lib/villa-child-owner-approval";
 
 interface BookingFormProps {
   villaId: string;
   maxGuests: number;
   baseCapacity: number;
+  extraCapacity: number;
   pricePerNight: number | null;
   companyPhone?: string;
   brandName?: string;
@@ -191,6 +193,7 @@ export default function BookingForm({
   villaId,
   maxGuests,
   baseCapacity,
+  extraCapacity,
   pricePerNight,
   companyPhone = "",
   brandName = "Wings Tatil",
@@ -983,10 +986,23 @@ export default function BookingForm({
               onChange={setGuests}
               showPets={allowPets}
               maxGuests={maxGuests}
+              baseCapacity={baseCapacity}
+              extraCapacity={extraCapacity}
+              ownerChildApprovalNotice={t("childOwnerApprovalNotice")}
               confirmLabel={t("done")}
               onConfirm={() => setGuestsOpen(false)}
             />
           </FloatingPanel>
+          {ownerApprovedChildGuestNoticeVisible(
+            baseCapacity,
+            extraCapacity,
+            guests.adults,
+            guests.children
+          ) ? (
+            <p className="mt-1.5 rounded-lg border border-amber-100 bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-900">
+              {t("childOwnerApprovalNotice")}
+            </p>
+          ) : null}
         </div>
 
         <ReservationPriceSummary

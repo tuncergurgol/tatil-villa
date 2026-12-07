@@ -3,6 +3,10 @@
 import { useTranslations } from "next-intl";
 import { Minus, Plus } from "lucide-react";
 import type { GuestCounts } from "@/lib/types";
+import {
+  guestPickerAdultsChildrenLimits,
+  ownerApprovedChildGuestNoticeVisible,
+} from "@/lib/villa-child-owner-approval";
 
 const GUEST_LIMITS = {
   adults: { min: 1, max: 12 },
@@ -16,6 +20,10 @@ interface GuestPickerProps {
   onChange: (counts: GuestCounts) => void;
   showPets?: boolean;
   maxGuests?: number;
+  /** Kişi kapasitesi (ek kapasite hariç); 2+0 villada çocuk onayı kuralı için */
+  baseCapacity?: number;
+  extraCapacity?: number;
+  ownerChildApprovalNotice?: string;
   onConfirm?: () => void;
   confirmLabel?: string;
 }
@@ -73,17 +81,36 @@ export default function GuestPicker({
   onChange,
   showPets = true,
   maxGuests,
+  baseCapacity,
+  extraCapacity = 0,
+  ownerChildApprovalNotice,
   onConfirm,
   confirmLabel,
 }: GuestPickerProps) {
   const t = useTranslations("search");
+  const limits =
+    baseCapacity != null
+      ? guestPickerAdultsChildrenLimits(baseCapacity, extraCapacity, counts)
+      : null;
   /** Yetişkin + çocuk kapasitesi; bebek ve evcil hayvan dahil değil */
   const capacityTotal = maxGuests ?? GUEST_LIMITS.adults.max;
   const adultMax = Math.max(
     GUEST_LIMITS.adults.min,
-    capacityTotal - counts.children
+    limits?.adultMax ?? capacityTotal - counts.children
   );
-  const childMax = Math.max(0, capacityTotal - counts.adults);
+  const childMax = Math.max(
+    0,
+    limits?.childMax ?? capacityTotal - counts.adults
+  );
+  const showOwnerChildNotice =
+    Boolean(ownerChildApprovalNotice) &&
+    baseCapacity != null &&
+    ownerApprovedChildGuestNoticeVisible(
+      baseCapacity,
+      extraCapacity,
+      counts.adults,
+      counts.children
+    );
   const resolvedConfirmLabel = confirmLabel ?? t("done");
 
   const update = (
@@ -159,6 +186,12 @@ export default function GuestPicker({
           />
         ) : null}
       </div>
+
+      {showOwnerChildNotice ? (
+        <p className="border-t border-amber-100 bg-amber-50 px-4 py-2.5 text-[11px] leading-snug text-amber-900">
+          {ownerChildApprovalNotice}
+        </p>
+      ) : null}
 
       {onConfirm ? (
         <div className="border-t border-gray-100 px-4 py-3">

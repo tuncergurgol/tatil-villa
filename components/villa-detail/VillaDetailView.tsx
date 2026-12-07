@@ -719,6 +719,7 @@ export default async function VillaDetailView({
                   villaId={villa.id}
                   maxGuests={villa.guests + villa.extraCapacity}
                   baseCapacity={villa.guests}
+                  extraCapacity={villa.extraCapacity}
                   pricePerNight={villa.pricePerNight}
                   companyPhone={companyPhone}
                   brandName={brandName}

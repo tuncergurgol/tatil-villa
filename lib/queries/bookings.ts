@@ -20,6 +20,7 @@ import { handleBookingConfirmedTransition } from "@/lib/booking-excel-export";
 import { lockBookingPricingIfConfirmed } from "@/lib/queries/booking-pricing-lock";
 import { processCompletedStayRewards } from "@/lib/loyalty-rewards";
 import { normalizePhoneToE164 } from "@/lib/phone";
+import { validateAdultsChildrenCapacity } from "@/lib/villa-child-owner-approval";
 
 export { calculateNights };
 
@@ -227,10 +228,14 @@ export async function createBooking(data: {
   const checkInDate = dateKeyToDbDate(checkInKey);
   const checkOutDate = dateKeyToDbDate(checkOutKey);
 
-  const totalGuests = data.adults + data.children;
-  const maxCapacity = villa.guests + villa.extraCapacity;
-  if (totalGuests > maxCapacity) {
-    throw new Error(`Bu villa en fazla ${maxCapacity} kişi alabilir.`);
+  const capacityCheck = validateAdultsChildrenCapacity(
+    villa.guests,
+    villa.extraCapacity,
+    data.adults,
+    data.children
+  );
+  if (!capacityCheck.ok) {
+    throw new Error(capacityCheck.message);
   }
 
   if (checkOutKey <= checkInKey) {
