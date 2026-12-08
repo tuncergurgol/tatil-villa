@@ -1055,25 +1055,43 @@ export default function CalendarPriceTransferManagement({
                       </button>
                     </td>
                     <td className="px-3 py-3 max-w-[280px]">
-                      <div
-                        className={`text-xs leading-relaxed ${
-                          row.hasError ? "text-red-700" : "text-gray-600"
-                        }`}
-                      >
-                        {row.hasError ? (
-                          <>
-                            <span className="font-semibold">Hata:</span>{" "}
-                            {row.reportMessage}
-                          </>
-                        ) : (
-                          <>
-                            <div>{formatDateTime(row.lastSyncedAt)}</div>
-                            <div className="mt-0.5 text-gray-400">
-                              {row.reportMessage}
-                            </div>
-                          </>
-                        )}
-                      </div>
+                      {(() => {
+                        const priceMissingWarning =
+                          !row.hasError &&
+                          row.reportMessage
+                            .toLocaleLowerCase("tr-TR")
+                            .includes("fiyat bilgisi yok");
+                        return (
+                          <div
+                            className={`text-xs leading-relaxed ${
+                              row.hasError
+                                ? "text-red-700"
+                                : priceMissingWarning
+                                  ? "text-amber-800"
+                                  : "text-gray-600"
+                            }`}
+                          >
+                            {row.hasError ? (
+                              <>
+                                <span className="font-semibold">Hata:</span>{" "}
+                                {row.reportMessage}
+                              </>
+                            ) : priceMissingWarning ? (
+                              <>
+                                <span className="font-semibold">Uyarı:</span>{" "}
+                                {row.reportMessage}
+                              </>
+                            ) : (
+                              <>
+                                <div>{formatDateTime(row.lastSyncedAt)}</div>
+                                <div className="mt-0.5 text-gray-400">
+                                  {row.reportMessage}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 );

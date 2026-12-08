@@ -19,6 +19,7 @@ import type { VillaPeriodImportResult } from "@/lib/tatildeyiz-period-import-run
 import { loadConfirmedBookingProtectedDateKeys } from "@/lib/confirmed-booking-occupancy-guard";
 import { reapplyConfirmedBookingReservedOccupancy } from "@/lib/villa-occupancy-service";
 import type { ExternalLinkSyncMode } from "@/lib/external-link-sync-mode";
+import { ExternalVillaNoPriceInfoError } from "@/lib/external-villa-no-price-info";
 
 export function scrapedPageHasReliablePeriods(scraped: ScrapedVillaPage): boolean {
   return scraped.periods.length > 0;
@@ -26,6 +27,18 @@ export function scrapedPageHasReliablePeriods(scraped: ScrapedVillaPage): boolea
 
 export function scrapedPageIsOccupancyOnly(scraped: ScrapedVillaPage): boolean {
   return scraped.periods.length === 0 && scraped.occupancyByDateKey.size > 0;
+}
+
+function throwIfNoPriceOnPage(
+  scraped: ScrapedVillaPage,
+  syncMode: ExternalLinkSyncMode
+) {
+  if (syncMode === "calendar") return;
+  if (scrapedPageHasReliablePeriods(scraped)) return;
+  if (syncMode === "calendar_and_price" && scrapedPageIsOccupancyOnly(scraped)) {
+    return;
+  }
+  throw new ExternalVillaNoPriceInfoError();
 }
 
 export function scoreScrapedPageForPeriodImport(scraped: ScrapedVillaPage): number {
@@ -230,9 +243,7 @@ export async function importVillaPeriodsFromExternalPage(
   }
 
   if (syncMode === "price") {
-    if (!scrapedPageHasReliablePeriods(scraped)) {
-      throw new Error("Sayfadan fiyat periyodu bulunamadı");
-    }
+    throwIfNoPriceOnPage(scraped, syncMode);
     const existingFallback = buildPeriodMetaFallbackFromPeriods(existingPeriods);
     applyPeriodMetaFallback(scraped.periods, existingFallback);
     const existing = await loadExistingOccupancyByDateKey(villaId);
@@ -306,9 +317,7 @@ export async function importVillaPeriodsFromExternalPage(
     };
   }
 
-  if (!scrapedPageHasReliablePeriods(scraped)) {
-    throw new Error("Sayfadan fiyat periyodu bulunamadı");
-  }
+  throwIfNoPriceOnPage(scraped, syncMode);
 
   const existingFallback = buildPeriodMetaFallbackFromPeriods(existingPeriods);
   applyPeriodMetaFallback(scraped.periods, existingFallback);

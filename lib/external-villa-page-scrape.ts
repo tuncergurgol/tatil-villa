@@ -4727,7 +4727,17 @@ export async function scrapeVillavillamFromPage(
   if (periods.length === 0) {
     const occupancyOnly =
       availability?.occupancyByDateKey ?? new Map<string, VillaDayOccupancy>();
-    if (occupancyOnly.size === 0) return null;
+    if (occupancyOnly.size === 0) {
+      warnings.push(`${site.hostKey}: fiyat tablosu ve müsaitlik boş`);
+      return {
+        sourceHost: normalizeHost(new URL(pageUrl).hostname),
+        strategy: villaApiFamilyStrategy(site.hostKey),
+        pageTitle: entity.title ?? extractPageTitle(html),
+        periods: [],
+        occupancyByDateKey: new Map(),
+        warnings,
+      };
+    }
     warnings.push(
       `${site.hostKey} fiyat periyodu yok; yalnızca müsaitlik takvimi okundu`
     );

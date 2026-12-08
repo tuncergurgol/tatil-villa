@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { isExternalIcalSourceName } from "@/lib/villa-external-sync";
 import { getWhatsappCalendarGroupsForPicker } from "@/lib/queries/whatsapp-calendar";
+import { reportTextMentionsNoPriceInfo } from "@/lib/external-villa-no-price-info";
 
 export type CalendarPriceTransferLinkSlot = {
   slot: 1 | 2 | 3;
@@ -51,6 +52,7 @@ export type CalendarPriceTransferWhatsappGroupOption = {
 function messageLooksLikeError(message: string, status?: string): boolean {
   const text = message.trim();
   if (!text) return false;
+  if (reportTextMentionsNoPriceInfo(text)) return false;
   if (status && /fail|error|hata/i.test(status)) return true;
   if (/\d+\s*periyot,\s*\d+\s*gün/i.test(text)) return false;
   if (/aktarıldı|güncellendi|işlendi|başarılı|basarili/i.test(text)) {

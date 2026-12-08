@@ -7,6 +7,7 @@ import {
   type ExternalLinkSyncMode,
 } from "@/lib/external-link-sync-mode";
 import { importVillaPeriodsFromExternalPage } from "@/lib/external-villa-page-import-runner";
+import { isExternalVillaNoPriceInfoError } from "@/lib/external-villa-no-price-info";
 import { importVillaPeriodsFromTatildeyiz } from "@/lib/tatildeyiz-period-import-runner";
 import { sleep } from "@/lib/tatildeyiz-gallery";
 import { syncVillaIcalSource } from "@/lib/villa-ical-import-service";
@@ -379,6 +380,9 @@ async function syncVillaPageExternalLink(
       message: `${result.sourceHost} (${result.strategy}): ${result.periodCount} periyot, ${result.dayCount} gün (${result.bookedDays} dolu, ${result.optionDays} opsiyon)${warningSuffix}`,
     };
   } catch (error) {
+    if (isExternalVillaNoPriceInfoError(error)) {
+      return { ok: true, message: error.message };
+    }
     return {
       ok: false,
       message:
