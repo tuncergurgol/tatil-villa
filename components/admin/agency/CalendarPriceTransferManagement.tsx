@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -50,7 +50,31 @@ const inputClass =
   "w-full rounded-xl border border-gray-200 bg-gray-50/80 px-3.5 py-2.5 text-sm font-medium text-gray-900 outline-none transition focus:border-teal-300 focus:bg-white focus:ring-2 focus:ring-teal-100";
 
 const filterInputClass =
-  "w-full min-w-[84px] rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-[11px] font-medium normal-case tracking-normal text-gray-700 outline-none focus:border-indigo-300 focus:ring-1 focus:ring-indigo-100";
+  "w-full max-w-full rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[11px] font-medium normal-case tracking-normal text-gray-700 outline-none focus:border-indigo-300 focus:ring-1 focus:ring-indigo-100";
+
+const thHeadClass =
+  "px-2 py-2 text-left align-bottom whitespace-nowrap";
+const thFilterClass =
+  "px-2 py-1.5 text-left align-top font-normal whitespace-nowrap";
+const tdClass = "px-2 py-2.5 align-top";
+
+function TransferTableColGroup() {
+  return (
+    <colgroup>
+      <col style={{ width: 36 }} />
+      <col style={{ width: "17%" }} />
+      <col style={{ width: 72 }} />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 68 }} />
+      <col style={{ width: 52 }} />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 84 }} />
+      <col style={{ width: "28%" }} />
+    </colgroup>
+  );
+}
 
 function ColumnFilterSelect<T extends string>({
   value,
@@ -549,8 +573,6 @@ export default function CalendarPriceTransferManagement({
   autoUpdate: CalendarPriceTransferAutoUpdateSettings;
 }) {
   const router = useRouter();
-  const headerScrollRef = useRef<HTMLDivElement>(null);
-  const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<ListFilter>("all");
   const [columnFilters, setColumnFilters] =
     useState<CalendarPriceTransferColumnFilters>(
@@ -617,9 +639,9 @@ export default function CalendarPriceTransferManagement({
 
   function renderColumnFilterRow() {
     return (
-      <tr className="border-t border-gray-200 bg-white">
-        <th className="px-3 py-2" />
-        <th className="px-3 py-2">
+      <tr className="border-t border-gray-200 bg-gray-50">
+        <th className={thFilterClass} />
+        <th className={thFilterClass}>
           <div className="space-y-1.5">
             <input
               type="text"
@@ -641,7 +663,7 @@ export default function CalendarPriceTransferManagement({
             />
           </div>
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <input
             type="text"
             value={columnFilters.documentNoSearch}
@@ -652,7 +674,7 @@ export default function CalendarPriceTransferManagement({
             className={filterInputClass}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.status}
             onChange={(value) => updateColumnFilter("status", value)}
@@ -663,7 +685,7 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.whatsapp}
             onChange={(value) => updateColumnFilter("whatsapp", value)}
@@ -674,7 +696,7 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.ical}
             onChange={(value) => updateColumnFilter("ical", value)}
@@ -685,7 +707,7 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.link1}
             onChange={(value) => updateColumnFilter("link1", value)}
@@ -696,7 +718,7 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.link2}
             onChange={(value) => updateColumnFilter("link2", value)}
@@ -707,7 +729,7 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2">
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.link3}
             onChange={(value) => updateColumnFilter("link3", value)}
@@ -718,8 +740,8 @@ export default function CalendarPriceTransferManagement({
             ]}
           />
         </th>
-        <th className="px-3 py-2" />
-        <th className="px-3 py-2">
+        <th className={thFilterClass} />
+        <th className={thFilterClass}>
           <ColumnFilterSelect
             value={columnFilters.report}
             onChange={(value) => updateColumnFilter("report", value)}
@@ -793,14 +815,6 @@ export default function CalendarPriceTransferManagement({
         message: result.message || result.error || "İşlem tamamlandı",
       });
     });
-  }
-
-  function syncHorizontalScroll(source: "header" | "body") {
-    const header = headerScrollRef.current;
-    const body = bodyScrollRef.current;
-    if (!header || !body) return;
-    if (source === "header") body.scrollLeft = header.scrollLeft;
-    else header.scrollLeft = body.scrollLeft;
   }
 
   return (
@@ -924,49 +938,49 @@ export default function CalendarPriceTransferManagement({
           </span>
         </div>
 
-        <div className="overflow-hidden rounded-t-2xl border border-b-0 border-gray-200 bg-white shadow-sm">
-          <div
-            ref={headerScrollRef}
-            onScroll={() => syncHorizontalScroll("header")}
-            className="overflow-x-auto"
-          >
-            <table className="min-w-[1280px] w-full text-left text-sm">
-              <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <div className="max-h-[min(72vh,920px)] overflow-auto">
+            <table className="w-full min-w-[1000px] table-fixed text-left text-sm">
+              <TransferTableColGroup />
+              <thead className="sticky top-0 z-20 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500 shadow-[0_1px_0_#e5e7eb]">
                 <tr>
-                  <th className="px-3 py-3">Seç</th>
-                  <th className="px-3 py-3">Villa ID — Villa Adı</th>
-                  <th className="px-3 py-3">Belge No</th>
-                  <th className="px-3 py-3">Durum</th>
-                  <th className="px-3 py-3">WhatsApp</th>
-                  <th className="px-3 py-3">iCal</th>
-                  <th className="px-3 py-3">Link 1<br /><span className="font-medium normal-case tracking-normal text-gray-400">Takvim+Fiyat</span></th>
-                  <th className="px-3 py-3">Link 2<br /><span className="font-medium normal-case tracking-normal text-gray-400">Takvim</span></th>
-                  <th className="px-3 py-3">Link 3<br /><span className="font-medium normal-case tracking-normal text-gray-400">Fiyat</span></th>
-                  <th className="px-3 py-3" />
-                  <th className="px-3 py-3">Rapor</th>
+                  <th className={thHeadClass}>Seç</th>
+                  <th className={thHeadClass}>Villa ID — Ad</th>
+                  <th className={thHeadClass}>Belge</th>
+                  <th className={thHeadClass}>Durum</th>
+                  <th className={thHeadClass}>WA</th>
+                  <th className={thHeadClass}>iCal</th>
+                  <th className={thHeadClass}>
+                    Link 1
+                    <span className="mt-0.5 block font-medium normal-case tracking-normal text-gray-400">
+                      T+F
+                    </span>
+                  </th>
+                  <th className={thHeadClass}>
+                    Link 2
+                    <span className="mt-0.5 block font-medium normal-case tracking-normal text-gray-400">
+                      Takvim
+                    </span>
+                  </th>
+                  <th className={thHeadClass}>
+                    Link 3
+                    <span className="mt-0.5 block font-medium normal-case tracking-normal text-gray-400">
+                      Fiyat
+                    </span>
+                  </th>
+                  <th className={thHeadClass} />
+                  <th className={thHeadClass}>Rapor</th>
                 </tr>
                 {renderColumnFilterRow()}
               </thead>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-b-2xl border border-gray-200 bg-white shadow-sm">
-        <div
-          ref={bodyScrollRef}
-          onScroll={() => syncHorizontalScroll("body")}
-          className="overflow-x-auto"
-        >
-          <table className="min-w-[1280px] w-full text-left text-sm">
-            <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-gray-100 bg-white">
               {filteredRows.map((row) => {
                 const link1 = row.links.find((l) => l.slot === 1);
                 const link2 = row.links.find((l) => l.slot === 2);
                 const link3 = row.links.find((l) => l.slot === 3);
                 return (
                   <tr key={row.id} className="align-top hover:bg-slate-50/70">
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <input
                         type="checkbox"
                         checked={selectedIds.has(row.id)}
@@ -974,8 +988,8 @@ export default function CalendarPriceTransferManagement({
                         className="h-4 w-4 rounded border-gray-300 text-indigo-600"
                       />
                     </td>
-                    <td className="px-3 py-3">
-                      <div className="font-semibold text-gray-900">
+                    <td className={tdClass}>
+                      <div className="font-semibold text-gray-900 break-words">
                         {row.villaId != null ? row.villaId : "—"} — {row.name}
                       </div>
                       {row.originalName ? (
@@ -984,10 +998,10 @@ export default function CalendarPriceTransferManagement({
                         </div>
                       ) : null}
                     </td>
-                    <td className="px-3 py-3 text-gray-700">
+                    <td className={`${tdClass} text-gray-700`}>
                       {row.documentNo || "—"}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <span
                         className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
                           row.active
@@ -998,21 +1012,21 @@ export default function CalendarPriceTransferManagement({
                         {row.active ? "Aktif" : "Pasif"}
                       </span>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <LinkOrEmpty
                         label="WhatsApp"
                         url={row.whatsapp.connected ? "connected" : ""}
                         onOpen={() => setEditor({ kind: "whatsapp", row })}
                       />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <LinkOrEmpty
                         label="iCal"
                         url={row.ical?.url ?? ""}
                         onOpen={() => setEditor({ kind: "ical", row })}
                       />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <LinkOrEmpty
                         label="Link 1"
                         url={link1?.url ?? ""}
@@ -1021,7 +1035,7 @@ export default function CalendarPriceTransferManagement({
                         }
                       />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <LinkOrEmpty
                         label="Link 2"
                         url={link2?.url ?? ""}
@@ -1030,7 +1044,7 @@ export default function CalendarPriceTransferManagement({
                         }
                       />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <LinkOrEmpty
                         label="Link 3"
                         url={link3?.url ?? ""}
@@ -1039,12 +1053,12 @@ export default function CalendarPriceTransferManagement({
                         }
                       />
                     </td>
-                    <td className="px-3 py-3">
+                    <td className={tdClass}>
                       <button
                         type="button"
                         disabled={isPending}
                         onClick={() => handleSyncOne(row.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                        className="inline-flex max-w-full items-center gap-1 rounded-lg bg-teal-600 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
                       >
                         {busyVillaId === row.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1054,7 +1068,7 @@ export default function CalendarPriceTransferManagement({
                         Güncelle
                       </button>
                     </td>
-                    <td className="px-3 py-3 max-w-[280px]">
+                    <td className={`${tdClass} break-words`}>
                       {(() => {
                         const priceMissingWarning =
                           !row.hasError &&
@@ -1106,8 +1120,9 @@ export default function CalendarPriceTransferManagement({
                   </td>
                 </tr>
               ) : null}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
