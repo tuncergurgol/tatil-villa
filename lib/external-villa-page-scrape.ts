@@ -14,8 +14,8 @@
  * - mustakilvillam.com / villakilavuzu.com / ovillam.com (routingData id + api PriceList/Availability)
  * - myvillacity.com (TurizmPlus seasonalRates; eski sitede routingData + PriceList)
  * - luxuryvillam.com (window.VILLA_CALENDAR gömülü günlük fiyat + müsaitlik)
- * - hepsivilla.com (price_block haftalık/gecelik + AJAX cal.do takvim)
- * - kastavillam.com (li.price_block data-day1 + span.dt + AJAX cal.do takvim; hepsivilla ailesi)
+ * - hepsivilla.com (api.hepsivilla.com PriceList/Availability; CF 403 → proxy/Playwright; eski HTML price_block yedek)
+ * - kastavillam.com (li.price_block data-day1 + span.dt + AJAX cal.do takvim; hepsivilla HTML ailesi)
  * - elitvillam.com (aylık haftalık fiyat + AJAX cal.do; data-p gecelik)
  * - villakalkan.com.tr (Nuxt __NUXT__ price_list_1 + calendar)
  * - tatilvillamda.com / villamgayrimenkul.com (gömülü fiyat_yazilan_tarihler + dolutarihler)
@@ -3614,6 +3614,7 @@ const KIRALIKVILLANIZ_API = "https://api.kiralikvillaniz.com";
 const VILLAEKSTRA_API = "https://api2.villaekstra.com";
 const VILLAREYONU_API = "https://api.villareyonu.com";
 const MYWORLDVILLA_API = "https://api.myworldvilla.com";
+const HEPSIVILLA_API = "https://api.hepsivilla.com";
 
 type VillaApiSiteConfig = {
   apiHost: string;
@@ -3632,12 +3633,20 @@ type VillaApiSiteConfig = {
     | "kiralikvillaniz"
     | "villaekstra"
     | "villareyonu"
-    | "myworldvilla";
+    | "myworldvilla"
+    | "hepsivilla";
 };
 
 function resolveVillaApiSite(pageUrl: string): VillaApiSiteConfig | null {
   try {
     const host = normalizeHost(new URL(pageUrl).hostname);
+    if (host.includes("hepsivilla")) {
+      return {
+        apiHost: HEPSIVILLA_API,
+        origin: "https://www.hepsivilla.com",
+        hostKey: "hepsivilla",
+      };
+    }
     if (host.includes("villavillam")) {
       return {
         apiHost: VILLAVILLAM_API,
@@ -3864,6 +3873,69 @@ function extractVillaApiEntityMeta(
 /** @deprecated extractVillaApiEntity kullanın */
 function extractVillavillamEntity(html: string) {
   return extractVillaApiEntity(html);
+}
+
+/**
+ * hepsivilla Astro sayfası: schema.org identifier veya gömülü /PriceList?id=.
+ */
+export function extractHepsivillaApiEntity(
+  html: string
+): ReturnType<typeof extractVillaApiEntity> {
+  if (!html.trim()) return null;
+  const normalized = normalizeRscHtml(html);
+
+  const schemaId =
+    html.match(
+      /"@type"\s*:\s*"VacationRental"[\s\S]{0,500}?"identifier"\s*:\s*"(\d+)"/i
+    )?.[1] ??
+    html.match(
+      /"identifier"\s*:\s*"(\d+)"[\s\S]{0,300}?"@type"\s*:\s*"VacationRental"/i
+    )?.[1] ??
+    null;
+
+  const priceListId =
+    normalized.match(/\/PriceList\?id=(\d+)/i)?.[1] ??
+    html.match(/PriceList\?id=(\d+)/i)?.[1] ??
+    null;
+
+  const entityId = schemaId || priceListId;
+  if (!entityId) return null;
+
+  const symbol =
+    extractRoutingField(normalized, "Symbol") ??
+    (html.includes("€") ? "€" : "₺");
+  const currencyCode =
+    extractRoutingField(normalized, "CurrencyCode") ??
+    extractRoutingField(normalized, "priceCurrency") ??
+    (symbol === "€" ? "EUR" : "TRY");
+  const title =
+    html.match(
+      /"@type"\s*:\s*"VacationRental"[\s\S]{0,400}?"name"\s*:\s*"([^"]+)"/i
+    )?.[1] ?? null;
+  const hasarRaw =
+    extractRoutingField(normalized, "hasar") ??
+    extractRoutingField(normalized, "depozito");
+  const damageDeposit = hasarRaw
+    ? Number(String(hasarRaw).replace(/[^\d.]/g, ""))
+    : NaN;
+
+  return {
+    entityId,
+    title,
+    symbol,
+    currencyCode,
+    damageDeposit:
+      Number.isFinite(damageDeposit) && damageDeposit > 0
+        ? damageDeposit
+        : null,
+    result: {
+      depozito: hasarRaw ?? "",
+      hasar: hasarRaw ?? "",
+      onOdemeOrani: hasarRaw ?? "",
+      Symbol: symbol,
+      CurrencyCode: currencyCode,
+    },
+  };
 }
 
 /** RSC HTML: &quot; → " ve gereksiz escape temizliği (Flight payload eşlemesi için). */
@@ -4097,7 +4169,8 @@ function usesLowercaseApiCurrency(site: VillaApiSiteConfig): boolean {
     site.hostKey === "kiralikvillaniz" ||
     site.hostKey === "villaekstra" ||
     site.hostKey === "villareyonu" ||
-    site.hostKey === "myworldvilla"
+    site.hostKey === "myworldvilla" ||
+    site.hostKey === "hepsivilla"
   );
 }
 
@@ -4117,6 +4190,7 @@ function villaApiFamilyStrategy(
     case "villaekstra":
     case "villareyonu":
     case "myworldvilla":
+    case "hepsivilla":
       return hostKey;
     default:
       return "villavillam";
@@ -4539,6 +4613,9 @@ export async function scrapeVillavillamFromPage(
   if (!site) return null;
 
   let entity = html.trim() ? extractVillaApiEntity(html) : null;
+  if (!entity && html.trim() && site.hostKey === "hepsivilla") {
+    entity = extractHepsivillaApiEntity(html);
+  }
   if (!entity && html.trim() && site.hostKey === "villareyonu") {
     entity = extractRscVillaApiEntity(html);
   }
