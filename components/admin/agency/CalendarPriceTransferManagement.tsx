@@ -35,6 +35,7 @@ import {
   applyCalendarPriceTransferColumnFilters,
   countActiveCalendarPriceTransferFilters,
   downloadCalendarPriceTransferExcel,
+  calendarPriceTransferRowReportKind,
   emptyCalendarPriceTransferColumnFilters,
   type CalendarPriceTransferColumnFilters,
 } from "@/lib/calendar-price-transfer-filters";
@@ -590,13 +591,25 @@ export default function CalendarPriceTransferManagement({
   } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const updatedCount = rows.filter((row) => row.isUpdated).length;
-  const notUpdatedCount = rows.length - updatedCount;
+  const updatedCount = rows.filter(
+    (row) => calendarPriceTransferRowReportKind(row) === "updated"
+  ).length;
+  const notUpdatedCount = rows.filter(
+    (row) => calendarPriceTransferRowReportKind(row) === "not_updated"
+  ).length;
 
   const filteredRows = useMemo(() => {
     let next = rows;
-    if (filter === "updated") next = next.filter((row) => row.isUpdated);
-    if (filter === "not_updated") next = next.filter((row) => !row.isUpdated);
+    if (filter === "updated") {
+      next = next.filter(
+        (row) => calendarPriceTransferRowReportKind(row) === "updated"
+      );
+    }
+    if (filter === "not_updated") {
+      next = next.filter(
+        (row) => calendarPriceTransferRowReportKind(row) === "not_updated"
+      );
+    }
     return applyCalendarPriceTransferColumnFilters(next, columnFilters);
   }, [columnFilters, filter, rows]);
 
@@ -748,7 +761,7 @@ export default function CalendarPriceTransferManagement({
             options={[
               { value: "all", label: "Tümü" },
               { value: "error", label: "Hata" },
-              { value: "no_price", label: "FİYAT BİLGİSİ YOK" },
+              { value: "no_price", label: "Fiyat Bilgisi Yok" },
               { value: "updated", label: "Güncellendi" },
               { value: "not_updated", label: "Güncellenmedi" },
             ]}

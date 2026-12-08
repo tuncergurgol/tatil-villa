@@ -40,6 +40,16 @@ export const emptyCalendarPriceTransferColumnFilters: CalendarPriceTransferColum
     report: "all",
   };
 
+/** Rapor sütunu durumları birbirini dışlar. */
+export function calendarPriceTransferRowReportKind(
+  row: CalendarPriceTransferRow
+): Exclude<ReportFilter, "all"> {
+  if (row.hasError) return "error";
+  if (row.reportWarning) return "no_price";
+  if (row.isUpdated) return "updated";
+  return "not_updated";
+}
+
 function linkUrl(row: CalendarPriceTransferRow, slot: 1 | 2 | 3) {
   return row.links.find((link) => link.slot === slot)?.url.trim() ?? "";
 }
@@ -92,10 +102,12 @@ export function applyCalendarPriceTransferColumnFilters(
     if (!matchesTriState(Boolean(linkUrl(row, 3)), filters.link3)) return false;
     if (!matchesTriState(rowHasSyncSource(row), filters.syncable)) return false;
 
-    if (filters.report === "error" && !row.hasError) return false;
-    if (filters.report === "no_price" && !row.reportWarning) return false;
-    if (filters.report === "updated" && !row.isUpdated) return false;
-    if (filters.report === "not_updated" && row.isUpdated) return false;
+    if (
+      filters.report !== "all" &&
+      calendarPriceTransferRowReportKind(row) !== filters.report
+    ) {
+      return false;
+    }
 
     return true;
   });
