@@ -1,7 +1,8 @@
 /**
  * Harici villa scrape HTTP istemcisi.
- * EXTERNAL_SCRAPE_PROXY tanımlıysa tüm istekler o proxy üzerinden gider
- * (hepsivilla / villavillam Cloudflare IP engeli için).
+ * EXTERNAL_SCRAPE_PROXY yalnızca Cloudflare ile sunucu IP'sini
+ * engelleyen sitelerde kullanılır (hepsivilla / villavillam).
+ * heryervillam vb. doğrudan sunucudan çekilir; tünel kopunca onlar düşmez.
  */
 
 import { ProxyAgent, fetch as undiciFetch } from "undici";
@@ -39,11 +40,20 @@ export function resetExternalScrapeProxyAgent(): void {
   }
 }
 
+export function hostNeedsExternalScrapeProxy(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host.includes("hepsivilla") || host.includes("villavillam");
+  } catch {
+    return false;
+  }
+}
+
 export async function scrapeHttpFetch(
   url: string,
   init?: RequestInit
 ): Promise<Response> {
-  const agent = getProxyAgent();
+  const agent = hostNeedsExternalScrapeProxy(url) ? getProxyAgent() : undefined;
   if (!agent) {
     return fetch(url, init);
   }

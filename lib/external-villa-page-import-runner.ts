@@ -19,7 +19,10 @@ import type { VillaPeriodImportResult } from "@/lib/tatildeyiz-period-import-run
 import { loadConfirmedBookingProtectedDateKeys } from "@/lib/confirmed-booking-occupancy-guard";
 import { reapplyConfirmedBookingReservedOccupancy } from "@/lib/villa-occupancy-service";
 import type { ExternalLinkSyncMode } from "@/lib/external-link-sync-mode";
-import { ExternalVillaNoPriceInfoError } from "@/lib/external-villa-no-price-info";
+import {
+  ExternalVillaNoPriceInfoError,
+  warningDeclaresNoPublishedPrice,
+} from "@/lib/external-villa-no-price-info";
 
 export function scrapedPageHasReliablePeriods(scraped: ScrapedVillaPage): boolean {
   return scraped.periods.length > 0;
@@ -288,6 +291,9 @@ export async function importVillaPeriodsFromExternalPage(
     );
 
     if (dryRun) {
+      if (scraped.warnings.some((w) => warningDeclaresNoPublishedPrice(w))) {
+        throw new ExternalVillaNoPriceInfoError();
+      }
       return {
         periodCount: 0,
         dayCount,
@@ -305,6 +311,10 @@ export async function importVillaPeriodsFromExternalPage(
       { checkInDateKeys: scrapedCheckIns }
     );
     await reapplyConfirmedBookingReservedOccupancy(villaId);
+
+    if (scraped.warnings.some((w) => warningDeclaresNoPublishedPrice(w))) {
+      throw new ExternalVillaNoPriceInfoError();
+    }
 
     return {
       periodCount: 0,

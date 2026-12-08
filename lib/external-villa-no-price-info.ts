@@ -31,3 +31,14 @@ export function messageIsExternalVillaNoPriceInfo(message: string): boolean {
 export function reportTextMentionsNoPriceInfo(text: string): boolean {
   return foldTr(text).includes(foldTr(EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE));
 }
+
+/** Kaynak sitenin yayınlanmış fiyatı olmadığını söyleyen API/HTML metinleri. */
+export function warningDeclaresNoPublishedPrice(text: string): boolean {
+  const folded = foldTr(text);
+  return (
+    folded.includes("herhangi bir fiyat bilgisi bulunamad") ||
+    folded.includes("fiyat bilgisi şu anda görüntülenemiyor") ||
+    folded.includes("fiyat periyodu yok") ||
+    folded.includes("fiyat tablosu ve müsaitlik boş")
+  );
+}

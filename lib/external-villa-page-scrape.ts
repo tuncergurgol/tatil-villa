@@ -65,6 +65,7 @@ import {
   withVillaBrowserSession,
 } from "@/lib/external-villa-browser-fetch";
 import { scrapeHttpFetch } from "@/lib/external-scrape-http";
+import { warningDeclaresNoPublishedPrice } from "@/lib/external-villa-no-price-info";
 import { parseTurizmplusVilla } from "@/lib/turizmplus-villa";
 
 export type ScrapedVillaPage = {
@@ -111,7 +112,8 @@ export type ScrapedVillaPage = {
     | "plato_macrovilla"
     | "egetatilevleri"
     | "labirent"
-    | "turizmplus";
+    | "turizmplus"
+    | "kiralikvilladatatil";
   pageTitle: string | null;
   periods: MappedVillaPricePeriod[];
   occupancyByDateKey: Map<string, VillaDayOccupancy>;
@@ -3588,7 +3590,20 @@ async function scrapeBoceksoft(
     );
   }
 
-  if (periods.length === 0 && occupancyByDateKey.size === 0) return null;
+  if (periods.length === 0 && occupancyByDateKey.size === 0) {
+    if (/fiyat bilgisi şu anda görüntülenemiyor/i.test(html)) {
+      warnings.push("Bu villaya ait fiyat bilgisi şu anda görüntülenemiyor");
+      return {
+        sourceHost: host,
+        strategy: usedYazlikcimFallback ? "yazlikcim" : "boceksoft",
+        pageTitle: extractPageTitle(html),
+        periods: [],
+        occupancyByDateKey,
+        warnings,
+      };
+    }
+    return null;
+  }
 
   return {
     sourceHost: host,
@@ -3615,6 +3630,7 @@ const VILLAEKSTRA_API = "https://api2.villaekstra.com";
 const VILLAREYONU_API = "https://api.villareyonu.com";
 const MYWORLDVILLA_API = "https://api.myworldvilla.com";
 const HEPSIVILLA_API = "https://api.hepsivilla.com";
+const KIRALIKVILLADATATIL_API = "https://api.kiralikvilladatatil.com";
 
 type VillaApiSiteConfig = {
   apiHost: string;
@@ -3634,7 +3650,8 @@ type VillaApiSiteConfig = {
     | "villaekstra"
     | "villareyonu"
     | "myworldvilla"
-    | "hepsivilla";
+    | "hepsivilla"
+    | "kiralikvilladatatil";
 };
 
 function resolveVillaApiSite(pageUrl: string): VillaApiSiteConfig | null {
@@ -3645,6 +3662,13 @@ function resolveVillaApiSite(pageUrl: string): VillaApiSiteConfig | null {
         apiHost: HEPSIVILLA_API,
         origin: "https://www.hepsivilla.com",
         hostKey: "hepsivilla",
+      };
+    }
+    if (host.includes("kiralikvilladatatil")) {
+      return {
+        apiHost: KIRALIKVILLADATATIL_API,
+        origin: "https://www.kiralikvilladatatil.com",
+        hostKey: "kiralikvilladatatil",
       };
     }
     if (host.includes("villavillam")) {
@@ -4176,7 +4200,8 @@ function usesLowercaseApiCurrency(site: VillaApiSiteConfig): boolean {
     site.hostKey === "villaekstra" ||
     site.hostKey === "villareyonu" ||
     site.hostKey === "myworldvilla" ||
-    site.hostKey === "hepsivilla"
+    site.hostKey === "hepsivilla" ||
+    site.hostKey === "kiralikvilladatatil"
   );
 }
 
@@ -4197,6 +4222,7 @@ function villaApiFamilyStrategy(
     case "villareyonu":
     case "myworldvilla":
     case "hepsivilla":
+    case "kiralikvilladatatil":
       return hostKey;
     default:
       return "villavillam";
@@ -4363,6 +4389,9 @@ function villaApiScrapeLooksBlocked(
   page: ScrapedVillaPage | null,
   warnings: string[]
 ): boolean {
+  if (warnings.some((w) => warningDeclaresNoPublishedPrice(w))) {
+    return false;
+  }
   if (
     warnings.some(
       (w) =>
@@ -4622,7 +4651,9 @@ export async function scrapeVillavillamFromPage(
   if (
     !entity &&
     html.trim() &&
-    (site.hostKey === "hepsivilla" || site.hostKey === "villavillam")
+    (site.hostKey === "hepsivilla" ||
+      site.hostKey === "villavillam" ||
+      site.hostKey === "kiralikvilladatatil")
   ) {
     entity = extractEmbeddedVillaApiEntity(html);
   }
@@ -4641,6 +4672,7 @@ export async function scrapeVillavillamFromPage(
       site.hostKey === "villakilavuzu" ||
       site.hostKey === "ovillam" ||
       site.hostKey === "kiralikvillaniz" ||
+      site.hostKey === "kiralikvilladatatil" ||
       site.hostKey === "villaekstra" ||
       site.hostKey === "myworldvilla")
   ) {
@@ -4660,6 +4692,7 @@ export async function scrapeVillavillamFromPage(
       site.hostKey === "villakilavuzu" ||
       site.hostKey === "ovillam" ||
       site.hostKey === "kiralikvillaniz" ||
+      site.hostKey === "kiralikvilladatatil" ||
       site.hostKey === "myworldvilla")
   ) {
     entity = extractRscVillaApiEntity(html);
