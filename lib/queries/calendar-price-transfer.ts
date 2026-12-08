@@ -220,9 +220,16 @@ export async function getCalendarPriceTransferAdminData(): Promise<{
       .map((link) => `Link ${link.slot}: ${EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE}`);
 
     const periodMsg = villa.periodImportLog?.message.trim() ?? "";
+    const link1 = links.find((link) => link.slot === 1);
+    const link1Ok =
+      Boolean(link1?.url.trim()) &&
+      !link1?.hasError &&
+      Boolean(link1?.lastMessage.trim());
+    // Eski periyot logundaki "Link 1 HATA" — Link 1 başarıyla yenilendiyse veya FİYAT BİLGİSİ YOK ise raporlama.
     const periodMsgStaleLink1Hata =
       /Link\s*1\s*HATA/i.test(periodMsg) &&
-      links.some((link) => link.slot === 1 && linkReportsNoPriceInfo(link.lastMessage));
+      (link1Ok ||
+        Boolean(link1 && linkReportsNoPriceInfo(link1.lastMessage)));
 
     if (
       villa.periodImportLog &&
