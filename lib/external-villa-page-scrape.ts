@@ -3876,9 +3876,10 @@ function extractVillavillamEntity(html: string) {
 }
 
 /**
- * hepsivilla Astro sayfası: schema.org identifier veya gömülü /PriceList?id=.
+ * Astro / Flight gömülü payload: schema.org identifier veya /PriceList?id=.
+ * hepsivilla + yeni villavillam sayfaları (__NEXT_DATA__ yok).
  */
-export function extractHepsivillaApiEntity(
+export function extractEmbeddedVillaApiEntity(
   html: string
 ): ReturnType<typeof extractVillaApiEntity> {
   if (!html.trim()) return null;
@@ -3936,6 +3937,11 @@ export function extractHepsivillaApiEntity(
       CurrencyCode: currencyCode,
     },
   };
+}
+
+/** @deprecated extractEmbeddedVillaApiEntity */
+export function extractHepsivillaApiEntity(html: string) {
+  return extractEmbeddedVillaApiEntity(html);
 }
 
 /** RSC HTML: &quot; → " ve gereksiz escape temizliği (Flight payload eşlemesi için). */
@@ -4613,8 +4619,12 @@ export async function scrapeVillavillamFromPage(
   if (!site) return null;
 
   let entity = html.trim() ? extractVillaApiEntity(html) : null;
-  if (!entity && html.trim() && site.hostKey === "hepsivilla") {
-    entity = extractHepsivillaApiEntity(html);
+  if (
+    !entity &&
+    html.trim() &&
+    (site.hostKey === "hepsivilla" || site.hostKey === "villavillam")
+  ) {
+    entity = extractEmbeddedVillaApiEntity(html);
   }
   if (!entity && html.trim() && site.hostKey === "villareyonu") {
     entity = extractRscVillaApiEntity(html);
