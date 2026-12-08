@@ -748,6 +748,7 @@ export default function CalendarPriceTransferManagement({
             options={[
               { value: "all", label: "Tümü" },
               { value: "error", label: "Hata" },
+              { value: "no_price", label: "FİYAT BİLGİSİ YOK" },
               { value: "updated", label: "Güncellendi" },
               { value: "not_updated", label: "Güncellenmedi" },
             ]}

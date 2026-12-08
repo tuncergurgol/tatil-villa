@@ -1,9 +1,15 @@
 import type { CalendarPriceTransferRow } from "@/lib/queries/calendar-price-transfer";
+import { EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE } from "@/lib/external-villa-no-price-info";
 import { includesSearchText } from "@/lib/search-text";
 
 export type TriStateFilter = "all" | "yes" | "no";
 export type StatusFilter = "all" | "active" | "passive";
-export type ReportFilter = "all" | "error" | "updated" | "not_updated";
+export type ReportFilter =
+  | "all"
+  | "error"
+  | "no_price"
+  | "updated"
+  | "not_updated";
 
 export type CalendarPriceTransferColumnFilters = {
   villaSearch: string;
@@ -87,6 +93,7 @@ export function applyCalendarPriceTransferColumnFilters(
     if (!matchesTriState(rowHasSyncSource(row), filters.syncable)) return false;
 
     if (filters.report === "error" && !row.hasError) return false;
+    if (filters.report === "no_price" && !row.reportWarning) return false;
     if (filters.report === "updated" && !row.isUpdated) return false;
     if (filters.report === "not_updated" && row.isUpdated) return false;
 
@@ -129,7 +136,9 @@ export function calendarPriceTransferRowsToExcel(
       "Son Güncelleme": formatDateTime(row.lastSyncedAt),
       "Rapor Durumu": row.hasError
         ? "Hata"
-        : row.isUpdated
+        : row.reportWarning
+          ? EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE
+          : row.isUpdated
           ? "Güncellendi"
           : "Güncellenmedi",
       Rapor: row.reportMessage,
