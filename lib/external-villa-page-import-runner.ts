@@ -332,7 +332,24 @@ export async function importVillaPeriodsFromExternalPage(
   const existingFallback = buildPeriodMetaFallbackFromPeriods(existingPeriods);
   applyPeriodMetaFallback(scraped.periods, existingFallback);
 
-  const { dayCount, bookedDays, optionDays } = countOccupancyDays(scraped);
+  const existingOccupancy =
+    scraped.occupancyByDateKey.size === 0
+      ? await loadExistingOccupancyByDateKey(villaId)
+      : null;
+  const occupancyByDateKey =
+    existingOccupancy?.occupancyByDateKey ?? scraped.occupancyByDateKey;
+  const checkInDateKeys =
+    existingOccupancy?.checkInDateKeys ?? scrapedCheckIns;
+  if (existingOccupancy && existingOccupancy.occupancyByDateKey.size > 0) {
+    scraped.warnings.push(
+      "Kaynak müsaitlik boştu; mevcut takvim doluluğu korundu"
+    );
+  }
+
+  const { dayCount, bookedDays, optionDays } = countOccupancyDays({
+    ...scraped,
+    occupancyByDateKey,
+  });
 
   if (dryRun) {
     return {
@@ -349,8 +366,8 @@ export async function importVillaPeriodsFromExternalPage(
   await persistVillaPricePeriods({
     villaId,
     periods: scraped.periods,
-    occupancyByDateKey: scraped.occupancyByDateKey,
-    checkInDateKeys: scrapedCheckIns,
+    occupancyByDateKey,
+    checkInDateKeys,
   });
   await reapplyConfirmedBookingReservedOccupancy(villaId);
 

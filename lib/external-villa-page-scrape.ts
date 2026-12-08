@@ -238,9 +238,19 @@ function parseTurkishDateRange(raw: string): { start: Date; end: Date } | null {
     .trim();
   const parts = text.split(/\s*[-–—]\s*/);
   if (parts.length !== 2) return null;
-  const start = parseTurkishLongDate(parts[0]!);
   const end = parseTurkishLongDate(parts[1]!);
-  if (!start || !end || compareDates(start, end) > 0) return null;
+  if (!end) return null;
+  let start = parseTurkishLongDate(parts[0]!);
+  if (!start) {
+    const shortStart = parts[0]!.match(
+      /^(\d{1,2})\s+([A-Za-zÇĞİÖŞÜçğıöşü]+)$/u
+    );
+    if (!shortStart) return null;
+    start = parseTurkishLongDate(
+      `${shortStart[1]} ${shortStart[2]} ${end.getFullYear()}`
+    );
+  }
+  if (!start || compareDates(start, end) > 0) return null;
   return { start, end };
 }
 
@@ -1133,6 +1143,56 @@ export function parseBoceksoftPeriodList(
 }
 
 /**
+ * kiralikvilladatatil / Villa API ailesi: PriceList boş olsa da sayfadaki
+ * «Haftalık Fiyatlar» satırları (1 Nisan - 30 Nisan 2027 10.000 ₺ / Gecelik).
+ */
+export function parseHtmlSeasonalNightlyPrices(
+  html: string,
+  damageDeposit?: { amount: number | null; currency: VillaPeriodCurrency }
+): MappedVillaPricePeriod[] {
+  const text = stripTags(html);
+  const periods: MappedVillaPricePeriod[] = [];
+  const seen = new Set<string>();
+  let sourceId = 1;
+  const re =
+    /(\d{1,2}\s+[A-Za-zÇĞİÖŞÜçğıöşü]+(?:\s+\d{4})?)\s*[-–—]\s*(\d{1,2}\s+[A-Za-zÇĞİÖŞÜçğıöşü]+\s+\d{4})\s+([\d][\d.\s,]*)\s*(₺|TL|€|EUR|\$|USD|£|GBP)\s*\/\s*Gecelik(?:\s+([\d][\d.\s,]*)\s*(?:₺|TL|€|EUR|\$|USD|£|GBP)\s*\/\s*Haftal[ıi]k)?/giu;
+
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    const range = parseTurkishDateRange(`${match[1]} - ${match[2]}`);
+    if (!range) continue;
+    const nightlyPrice = parseTurkishMoneyAmount(match[3] ?? "");
+    if (!nightlyPrice || nightlyPrice <= 0) continue;
+    const weeklyPrice = match[5]
+      ? parseTurkishMoneyAmount(match[5])
+      : null;
+    const currency = mapCurrencyCode(match[4]);
+    const nearby = text.slice(match.index, match.index + match[0].length + 90);
+    const minStayMatch =
+      nearby.match(/Minimum\s+(\d+)\s*gece/i) ??
+      nearby.match(/En\s+az\s+(\d+)\s*gece/i);
+    const key = `${toDateKey(range.start)}_${toDateKey(range.end)}_${nightlyPrice}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    periods.push(
+      buildMappedPeriod({
+        sourceId: sourceId++,
+        startDate: range.start,
+        endDate: range.end,
+        nightlyPrice,
+        currency,
+        weeklyPrice: weeklyPrice && weeklyPrice > 0 ? weeklyPrice : null,
+        minStayNights: minStayMatch ? Number(minStayMatch[1]) : null,
+        damageDeposit: damageDeposit?.amount ?? null,
+        damageDepositCurrency: damageDeposit?.currency ?? currency,
+      })
+    );
+  }
+
+  return periods.sort((a, b) => compareDates(a.startDate, b.startDate));
+}
+
+/**
  * Boceksoft detay (kiralikvilladatatil vb.): `.price-range-hover` satırları —
  * tarih aralığı + data-label="Gecelik" / "Haftalık".
  */
@@ -1863,6 +1923,10 @@ export function parseGenericHtmlPeriods(html: string): MappedVillaPricePeriod[] 
         damageDepositCurrency: deposit.currency,
       })
     );
+  }
+
+  if (periods.length === 0) {
+    return parseHtmlSeasonalNightlyPrices(html, deposit);
   }
 
   return periods.sort((a, b) => compareDates(a.startDate, b.startDate));
@@ -3507,6 +3571,9 @@ async function scrapeBoceksoft(
   if (periods.length === 0) {
     periods = parseBoceksoftPriceRangeRows(html, deposit);
   }
+  if (periods.length === 0) {
+    periods = parseHtmlSeasonalNightlyPrices(html, deposit);
+  }
   const meta = extractBoceksoftCalendarMeta(html);
   const occupancyByDateKey = new Map<string, VillaDayOccupancy>();
   let usedYazlikcimFallback = false;
@@ -4877,9 +4944,6 @@ export async function scrapeVillavillamFromPage(
     damageDeposit: null,
     damageDepositCurrency: "TL",
   };
-  for (const period of periods) {
-    applyMetaToPeriod(period, entityMeta, emptyDefaults);
-  }
 
   if (periods.length === 0 && availability) {
     periods = collapseDailyPricesToPeriods(
@@ -4896,6 +4960,23 @@ export async function scrapeVillavillamFromPage(
         `${site.hostKey} dönem listesi boştu; günlük fiyatlardan birleştirildi`
       );
     }
+  }
+
+  if (periods.length === 0 && html.trim()) {
+    const htmlPeriods = parseHtmlSeasonalNightlyPrices(html, {
+      amount: entity.damageDeposit,
+      currency,
+    });
+    if (htmlPeriods.length > 0) {
+      periods = htmlPeriods;
+      warnings.push(
+        `${site.hostKey} PriceList boştu; sayfadaki dönem fiyatları okundu`
+      );
+    }
+  }
+
+  for (const period of periods) {
+    applyMetaToPeriod(period, entityMeta, emptyDefaults);
   }
 
   if (periods.length === 0) {
