@@ -361,8 +361,11 @@ function buildFindings(sites: SeoGeoSiteAudit[]): SeoGeoFinding[] {
   const listingCounts = villaSites
     .map((site) => site.llmsListingCount)
     .filter((count): count is number => count != null);
+  const villaLlmsBodies = villaSites.map((site) => site.llmsExcerpt);
   const sameInventory =
-    listingCounts.length >= 2 && new Set(listingCounts).size === 1;
+    listingCounts.length >= 2 &&
+    new Set(listingCounts).size === 1 &&
+    new Set(villaLlmsBodies).size === 1;
   const doubleBrand = sites.filter(
     (site) =>
       brandRepeated(site.home.title, site.label, site.domain) ||

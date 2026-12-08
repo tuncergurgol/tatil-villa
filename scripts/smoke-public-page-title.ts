@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { resolvePublicMetadataTitle } from "../lib/public-page-title";
+import {
+  resolvePublicMetadataTitle,
+  stripRedundantDomainTitleSuffix,
+} from "../lib/public-page-title";
 import type { PublicSiteProfile } from "../lib/public-site-profile";
 
 const site: PublicSiteProfile = {
@@ -27,5 +30,13 @@ assert.deepEqual(doubled, {
 
 const plain = resolvePublicMetadataTitle("Kalkan Balayı Villaları", site);
 assert.equal(plain, "Kalkan Balayı Villaları");
+
+assert.equal(
+  stripRedundantDomainTitleSuffix(
+    "Tatildeyiz - Tatilin Keyfini Çıkarın | tatildeyiz.com.tr",
+    { ...site, key: "tatildeyiz", brandName: "Tatildeyiz", domain: "www.tatildeyiz.com.tr" }
+  ),
+  "Tatildeyiz - Tatilin Keyfini Çıkarın"
+);
 
 console.log("smoke-public-page-title: OK");
