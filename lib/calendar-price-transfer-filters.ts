@@ -30,7 +30,7 @@ export const emptyCalendarPriceTransferColumnFilters: CalendarPriceTransferColum
     villaSearch: "",
     originalNameSearch: "",
     documentNoSearch: "",
-    status: "all",
+    status: "active",
     whatsapp: "all",
     ical: "all",
     link1: "all",
@@ -178,7 +178,7 @@ export function countActiveCalendarPriceTransferFilters(
   if (filters.villaSearch.trim()) count += 1;
   if (filters.originalNameSearch.trim()) count += 1;
   if (filters.documentNoSearch.trim()) count += 1;
-  if (filters.status !== "all") count += 1;
+  if (filters.status !== "active") count += 1;
   if (filters.whatsapp !== "all") count += 1;
   if (filters.ical !== "all") count += 1;
   if (filters.link1 !== "all") count += 1;
