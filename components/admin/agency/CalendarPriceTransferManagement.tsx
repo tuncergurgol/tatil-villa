@@ -62,7 +62,7 @@ const tdClass = "px-2 py-2.5 align-top";
 function TransferTableColGroup() {
   return (
     <colgroup>
-      <col style={{ width: 36 }} />
+      <col style={{ width: 118 }} />
       <col style={{ width: "17%" }} />
       <col style={{ width: 72 }} />
       <col style={{ width: 64 }} />
@@ -653,7 +653,18 @@ export default function CalendarPriceTransferManagement({
   function renderColumnFilterRow() {
     return (
       <tr className="border-t border-gray-200 bg-gray-50">
-        <th className={thFilterClass} />
+        <th className={`${thFilterClass} whitespace-normal`}>
+          <label className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[11px] font-semibold normal-case tracking-normal text-gray-700">
+            <input
+              type="checkbox"
+              checked={allFilteredSelected}
+              onChange={toggleSelectAll}
+              className="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-indigo-600"
+              aria-label="Tümünü seç"
+            />
+            Tümünü Seç
+          </label>
+        </th>
         <th className={`${thFilterClass} whitespace-normal overflow-visible`}>
           <div className="flex min-w-0 flex-col gap-1">
             <input
@@ -850,19 +861,6 @@ export default function CalendarPriceTransferManagement({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={isPending || selectedIds.size === 0}
-              onClick={handleSyncSelected}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {isPending && !busyVillaId ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
-              Seçilenleri Güncelle ({selectedIds.size})
-            </button>
-            <button
-              type="button"
               disabled={isExporting || filteredRows.length === 0}
               onClick={handleExportExcel}
               className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
@@ -908,50 +906,58 @@ export default function CalendarPriceTransferManagement({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="mr-2 inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700">
-            <input
-              type="checkbox"
-              checked={allFilteredSelected}
-              onChange={toggleSelectAll}
-              className="h-4 w-4 rounded border-gray-300 text-indigo-600"
-            />
-            Tümünü Seç
-          </label>
-          {(
-            [
-              { id: "all", label: `Tümü (${rows.length})` },
-              { id: "updated", label: `Güncellenenler (${updatedCount})` },
-              {
-                id: "not_updated",
-                label: `Güncellenmeyenler (${notUpdatedCount})`,
-              },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={`rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
-                filter === item.id
-                  ? "bg-slate-900 text-white"
-                  : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-          {activeColumnFilterCount > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={clearColumnFilters}
-              className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+              disabled={isPending || selectedIds.size === 0}
+              onClick={handleSyncSelected}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              Sütun filtrelerini temizle ({activeColumnFilterCount})
+              {isPending && !busyVillaId ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              Seçilenleri Güncelle ({selectedIds.size})
             </button>
-          ) : null}
-          <span className="text-sm text-gray-500">
-            Listelenen: {filteredRows.length}
-          </span>
+            {activeColumnFilterCount > 0 ? (
+              <button
+                type="button"
+                onClick={clearColumnFilters}
+                className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                Sütun filtrelerini temizle ({activeColumnFilterCount})
+              </button>
+            ) : null}
+            <span className="text-sm text-gray-500">
+              Listelenen: {filteredRows.length}
+            </span>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {(
+              [
+                { id: "all", label: `Tümü (${rows.length})` },
+                { id: "updated", label: `Güncellenenler (${updatedCount})` },
+                {
+                  id: "not_updated",
+                  label: `Güncellenmeyenler (${notUpdatedCount})`,
+                },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setFilter(item.id)}
+                className={`rounded-xl px-3.5 py-2 text-sm font-semibold transition ${
+                  filter === item.id
+                    ? "bg-slate-900 text-white"
+                    : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
