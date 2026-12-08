@@ -1,7 +1,11 @@
 import { prisma } from "@/lib/db";
 import { isExternalIcalSourceName } from "@/lib/villa-external-sync";
 import { getWhatsappCalendarGroupsForPicker } from "@/lib/queries/whatsapp-calendar";
-import { reportTextMentionsNoPriceInfo } from "@/lib/external-villa-no-price-info";
+import {
+  EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE,
+  messageIsExternalVillaNoPriceInfo,
+  reportTextMentionsNoPriceInfo,
+} from "@/lib/external-villa-no-price-info";
 
 export type CalendarPriceTransferLinkSlot = {
   slot: 1 | 2 | 3;
@@ -41,6 +45,8 @@ export type CalendarPriceTransferRow = {
   lastSyncedAt: Date | null;
   reportMessage: string;
   hasError: boolean;
+  /** Link 1 vb. kaynakta yayınlanmış fiyat yok (hata değil). */
+  reportWarning: boolean;
   isUpdated: boolean;
 };
 
@@ -48,6 +54,14 @@ export type CalendarPriceTransferWhatsappGroupOption = {
   id: string;
   name: string;
 };
+
+function linkReportsNoPriceInfo(message: string): boolean {
+  const text = message.trim();
+  if (!text) return false;
+  return (
+    messageIsExternalVillaNoPriceInfo(text) || reportTextMentionsNoPriceInfo(text)
+  );
+}
 
 function messageLooksLikeError(message: string, status?: string): boolean {
   const text = message.trim();
@@ -200,20 +214,34 @@ export async function getCalendarPriceTransferAdminData(): Promise<{
         errorParts.push(`Link ${link.slot}: ${link.lastMessage.trim()}`);
       }
     }
+
+    const noPriceLinkParts = links
+      .filter((link) => linkReportsNoPriceInfo(link.lastMessage))
+      .map((link) => `Link ${link.slot}: ${EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE}`);
+
+    const periodMsg = villa.periodImportLog?.message.trim() ?? "";
+    const periodMsgStaleLink1Hata =
+      /Link\s*1\s*HATA/i.test(periodMsg) &&
+      links.some((link) => link.slot === 1 && linkReportsNoPriceInfo(link.lastMessage));
+
     if (
       villa.periodImportLog &&
       villa.periodImportLog.status === "ERROR" &&
-      villa.periodImportLog.message.trim()
+      periodMsg &&
+      !periodMsgStaleLink1Hata
     ) {
-      errorParts.push(`Periyot: ${villa.periodImportLog.message.trim()}`);
+      errorParts.push(`Periyot: ${periodMsg}`);
     }
 
     const hasError = errorParts.length > 0;
+    const reportWarning = !hasError && noPriceLinkParts.length > 0;
     const reportMessage = hasError
       ? errorParts.join(" | ")
-      : lastSyncedAt
-        ? `Son güncelleme: ${formatTrDateTime(lastSyncedAt)}`
-        : "Henüz güncellenmedi";
+      : reportWarning
+        ? noPriceLinkParts.join(" | ")
+        : lastSyncedAt
+          ? `Son güncelleme: ${formatTrDateTime(lastSyncedAt)}`
+          : "Henüz güncellenmedi";
 
     const hasAnySource =
       Boolean(ical?.url.trim()) || links.some((link) => link.url.trim());
@@ -241,7 +269,9 @@ export async function getCalendarPriceTransferAdminData(): Promise<{
       lastSyncedAt,
       reportMessage,
       hasError,
-      isUpdated: Boolean(lastSyncedAt) && !hasError && hasAnySource,
+      reportWarning,
+      isUpdated:
+        Boolean(lastSyncedAt) && !hasError && hasAnySource,
     };
   });
 

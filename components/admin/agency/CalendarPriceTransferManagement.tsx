@@ -1071,10 +1071,7 @@ export default function CalendarPriceTransferManagement({
                     <td className={`${tdClass} break-words`}>
                       {(() => {
                         const priceMissingWarning =
-                          !row.hasError &&
-                          row.reportMessage
-                            .toLocaleLowerCase("tr-TR")
-                            .includes("fiyat bilgisi yok");
+                          !row.hasError && row.reportWarning;
                         return (
                           <div
                             className={`text-xs leading-relaxed ${
@@ -1092,6 +1089,9 @@ export default function CalendarPriceTransferManagement({
                               </>
                             ) : priceMissingWarning ? (
                               <>
+                                <div className="text-[11px] text-amber-900/70">
+                                  {formatDateTime(row.lastSyncedAt)}
+                                </div>
                                 <span className="font-semibold">Uyarı:</span>{" "}
                                 {row.reportMessage}
                               </>

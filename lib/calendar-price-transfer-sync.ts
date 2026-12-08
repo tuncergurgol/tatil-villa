@@ -31,7 +31,10 @@ import {
   type CalendarPriceTransferSyncCriteria,
   ALL_CALENDAR_PRICE_TRANSFER_CRITERIA,
 } from "@/lib/calendar-price-transfer-auto-sync.types";
-import { messageIsExternalVillaNoPriceInfo } from "@/lib/external-villa-no-price-info";
+import {
+  EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE,
+  messageIsExternalVillaNoPriceInfo,
+} from "@/lib/external-villa-no-price-info";
 
 export type { CalendarPriceTransferSyncCriteria } from "@/lib/calendar-price-transfer-auto-sync.types";
 export { ALL_CALENDAR_PRICE_TRANSFER_CRITERIA } from "@/lib/calendar-price-transfer-auto-sync.types";
@@ -244,8 +247,11 @@ export async function runCalendarPriceTransferBatchSync(
     const result = await syncVillaExternalLinkSlot(villa.id, item.slot);
     if (result.ok) {
       linkOkCount += 1;
-      messages.push(`Link ${item.slot}: ${result.message}`);
-      linkMessages.push(`Link ${item.slot}: ${result.message}`);
+      const linkLine = messageIsExternalVillaNoPriceInfo(result.message)
+        ? `Link ${item.slot}: ${EXTERNAL_VILLA_NO_PRICE_INFO_MESSAGE}`
+        : `Link ${item.slot}: ${result.message}`;
+      messages.push(linkLine);
+      linkMessages.push(linkLine);
     } else {
       errors.push(`Link ${item.slot}: ${result.message}`);
       linkMessages.push(
