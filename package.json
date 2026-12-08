@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "scrape:home-proxy": "node scripts/scrape-home-proxy.mjs",
+    "scrape:home-tunnel": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/scrape-home-tunnel.ps1",
     "dev": "next dev --webpack",
     "dev:fresh": "node -e \"require('fs').rmSync('.next',{recursive:true,force:true})\" && next dev --webpack",
     "dev:restart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/restart-dev.ps1",
@@ -96,6 +98,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "sharp": "^0.35.3",
+    "undici": "^7.30.5",
     "zod": "^4.4.3"
   },
   "browserslist": [

@@ -59,10 +59,12 @@ import type { MappedVillaPricePeriod } from "@/lib/tatildeyiz-period-import";
 import { sleep } from "@/lib/tatildeyiz-gallery";
 import { fillMissingVillaPeriodPaymentRates } from "@/lib/villa-period-payment-rates";
 import {
+  hasExternalScrapeProxy,
   isBlockedHttpError,
   looksLikeCloudflareChallenge,
   withVillaBrowserSession,
 } from "@/lib/external-villa-browser-fetch";
+import { scrapeHttpFetch } from "@/lib/external-scrape-http";
 import { parseTurizmplusVilla } from "@/lib/turizmplus-villa";
 
 export type ScrapedVillaPage = {
@@ -364,10 +366,35 @@ function buildMappedPeriod(input: {
   };
 }
 
+type PageTextFetcher = (
+  url: string,
+  options?: { method?: string; body?: string; referer?: string }
+) => Promise<string>;
+
+/** Playwright oturumu içinde takvim AJAX vb. için geçici override. */
+let pageTextFetcher: PageTextFetcher | null = null;
+
+async function withPageTextFetcher<T>(
+  fetcher: PageTextFetcher,
+  fn: () => Promise<T>
+): Promise<T> {
+  const previous = pageTextFetcher;
+  pageTextFetcher = fetcher;
+  try {
+    return await fn();
+  } finally {
+    pageTextFetcher = previous;
+  }
+}
+
 async function fetchText(
   url: string,
   options?: { method?: string; body?: string; referer?: string }
 ): Promise<string> {
+  if (pageTextFetcher) {
+    return pageTextFetcher(url, options);
+  }
+
   const headers: Record<string, string> = {
     ...(FETCH_HEADERS as Record<string, string>),
   };
@@ -376,7 +403,7 @@ async function fetchText(
     headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
   }
 
-  const response = await fetch(url, {
+  const response = await scrapeHttpFetch(url, {
     method: options?.method ?? "GET",
     headers,
     body: options?.body,
@@ -387,7 +414,7 @@ async function fetchText(
   if (response.status === 429) {
     for (const waitMs of [2500, 5000, 8000, 15000, 30000, 60000]) {
       await sleep(waitMs);
-      const retry = await fetch(url, {
+      const retry = await scrapeHttpFetch(url, {
         method: options?.method ?? "GET",
         headers,
         body: options?.body,
@@ -422,7 +449,7 @@ async function fetchJson(
   };
   if (options?.referer) headers.Referer = options.referer;
 
-  const response = await fetch(url, {
+  const response = await scrapeHttpFetch(url, {
     method: "GET",
     headers,
     cache: "no-store",
@@ -2624,7 +2651,7 @@ async function fetchVillasayfamJson<T>(
   pathAndQuery: string,
   referer: string
 ): Promise<T> {
-  const response = await fetch(`${VILLASAYFAM_API}${pathAndQuery}`, {
+  const response = await scrapeHttpFetch(`${VILLASAYFAM_API}${pathAndQuery}`, {
     headers: {
       "User-Agent": BROWSER_UA,
       Accept: "application/json, text/plain, */*",
@@ -4162,7 +4189,7 @@ async function defaultFetchVillaApiJson<T>(
   pathAndQuery: string,
   referer: string
 ): Promise<T> {
-  const response = await fetch(`${site.apiHost}${pathAndQuery}`, {
+  const response = await scrapeHttpFetch(`${site.apiHost}${pathAndQuery}`, {
     headers: {
       "User-Agent": BROWSER_UA,
       Accept: "application/json, text/plain, */*",
@@ -4210,7 +4237,11 @@ async function scrapeVillaApiViaPlaywright(
   pageUrl: string,
   warnings: string[]
 ): Promise<ScrapedVillaPage | null> {
-  warnings.push("Playwright yedek yol (Cloudflare/bot engeli)");
+  warnings.push(
+    hasExternalScrapeProxy()
+      ? "Playwright yedek yol (Cloudflare/bot engeli, EXTERNAL_SCRAPE_PROXY)"
+      : "Playwright yedek yol (Cloudflare/bot engeli)"
+  );
   return withVillaBrowserSession(pageUrl, async ({ html, fetchJson }) => {
     if (looksLikeCloudflareChallenge(html)) {
       warnings.push(
@@ -4221,6 +4252,29 @@ async function scrapeVillaApiViaPlaywright(
       async (site, pathAndQuery, referer) =>
         fetchJson(`${site.apiHost}${pathAndQuery}`, referer),
       () => scrapeVillavillamFromPage(pageUrl, html, warnings)
+    );
+  });
+}
+
+/** hepsivilla / kastavillam — sayfa + cal.do takvim aynı Chromium oturumunda. */
+async function scrapeHepsivillaViaPlaywright(
+  pageUrl: string,
+  warnings: string[]
+): Promise<ScrapedVillaPage | null> {
+  warnings.push(
+    hasExternalScrapeProxy()
+      ? "Hepsivilla Playwright yedek yol (EXTERNAL_SCRAPE_PROXY)"
+      : "Hepsivilla Playwright yedek yol"
+  );
+  return withVillaBrowserSession(pageUrl, async ({ html, fetchText: browserFetch }) => {
+    if (looksLikeCloudflareChallenge(html)) {
+      warnings.push(
+        "Hepsivilla Playwright sonrası HTML hâlâ Cloudflare challenge"
+      );
+      return null;
+    }
+    return withPageTextFetcher(browserFetch, () =>
+      scrapeHepsivillaFromPage(pageUrl, html, warnings)
     );
   });
 }
@@ -5637,20 +5691,26 @@ function scrapeProductDetailRscFromHtml(
   };
 }
 
-function looksLikeHepsivilla(pageUrl: string, html: string): boolean {
+function looksLikeHepsivillaHost(pageUrl: string): boolean {
   try {
     const host = normalizeHost(new URL(pageUrl).hostname);
-    if (host.includes("hepsivilla") || host.includes("kastavillam")) {
-      return true;
-    }
+    return host.includes("hepsivilla") || host.includes("kastavillam");
   } catch {
     return false;
   }
+}
+
+function looksLikeHepsivilla(pageUrl: string, html: string): boolean {
+  if (looksLikeHepsivillaHost(pageUrl)) return true;
   return (
     (html.includes('class="pb price_block"') ||
       /class=["'][^"']*\bprice_block\b/.test(html)) &&
     html.includes("url_ajax_cal")
   );
+}
+
+function hostPrefersBrowserFallback(pageUrl: string): boolean {
+  return looksLikeVillaApiSite(pageUrl) || looksLikeHepsivillaHost(pageUrl);
 }
 
 function extractHepsivillaCalendarItemId(html: string): string | null {
@@ -7781,7 +7841,10 @@ export async function scrapeExternalVillaPage(
     extractEntityIdFromPageUrl(normalizedUrl);
 
   let html = "";
-  let preferPlaywrightForVillaApi = false;
+  let preferPlaywrightFallback = false;
+  if (hasExternalScrapeProxy()) {
+    warnings.push("EXTERNAL_SCRAPE_PROXY aktif; scrape istekleri proxy üzerinden");
+  }
   if (entityIdEarly) {
     // Cloudflare sayfa 429 sık; entityId varsa doğrudan API ailesine git
     warnings.push(
@@ -7792,17 +7855,20 @@ export async function scrapeExternalVillaPage(
       html = await fetchText(normalizedUrl);
       await sleep(EXTERNAL_PAGE_SCRAPE_DELAY_MS);
       if (
-        looksLikeVillaApiSite(normalizedUrl) &&
+        hostPrefersBrowserFallback(normalizedUrl) &&
         looksLikeCloudflareChallenge(html)
       ) {
-        preferPlaywrightForVillaApi = true;
+        preferPlaywrightFallback = true;
         warnings.push(
           "Sayfa HTML Cloudflare challenge; Playwright yedek yoluna geçilecek"
         );
       }
     } catch (error) {
-      if (looksLikeVillaApiSite(normalizedUrl) && isBlockedHttpError(error)) {
-        preferPlaywrightForVillaApi = true;
+      if (
+        hostPrefersBrowserFallback(normalizedUrl) &&
+        isBlockedHttpError(error)
+      ) {
+        preferPlaywrightFallback = true;
         warnings.push(
           error instanceof Error
             ? `Sayfa HTML alınamadı (${error.message}); Playwright yedek yol`
@@ -7822,7 +7888,7 @@ export async function scrapeExternalVillaPage(
     }
   }
 
-  if (preferPlaywrightForVillaApi) {
+  if (preferPlaywrightFallback && looksLikeVillaApiSite(normalizedUrl)) {
     try {
       const viaBrowser = await scrapeVillaApiViaPlaywright(
         normalizedUrl,
@@ -7834,6 +7900,22 @@ export async function scrapeExternalVillaPage(
         error instanceof Error
           ? `Playwright yedek yol başarısız: ${error.message}`
           : "Playwright yedek yol başarısız"
+      );
+    }
+  }
+
+  if (preferPlaywrightFallback && looksLikeHepsivillaHost(normalizedUrl)) {
+    try {
+      const viaBrowser = await scrapeHepsivillaViaPlaywright(
+        normalizedUrl,
+        warnings
+      );
+      if (viaBrowser) return finalizeScrapedPage(viaBrowser, html);
+    } catch (error) {
+      warnings.push(
+        error instanceof Error
+          ? `Hepsivilla Playwright yedek başarısız: ${error.message}`
+          : "Hepsivilla Playwright yedek başarısız"
       );
     }
   }
@@ -7894,7 +7976,7 @@ export async function scrapeExternalVillaPage(
   );
   if (
     looksLikeVillaApiSite(normalizedUrl) &&
-    !preferPlaywrightForVillaApi &&
+    !preferPlaywrightFallback &&
     villaApiScrapeLooksBlocked(villavillam, warnings)
   ) {
     try {
@@ -7967,6 +8049,29 @@ export async function scrapeExternalVillaPage(
     html,
     warnings
   );
+  if (
+    looksLikeHepsivillaHost(normalizedUrl) &&
+    !preferPlaywrightFallback &&
+    (!hepsivilla ||
+      (hepsivilla.periods.length === 0 &&
+        hepsivilla.occupancyByDateKey.size === 0)) &&
+    (looksLikeCloudflareChallenge(html) ||
+      warnings.some((w) => isBlockedHttpError(new Error(w))))
+  ) {
+    try {
+      const viaBrowser = await scrapeHepsivillaViaPlaywright(
+        normalizedUrl,
+        warnings
+      );
+      if (viaBrowser) return finalizeScrapedPage(viaBrowser, html);
+    } catch (error) {
+      warnings.push(
+        error instanceof Error
+          ? `Hepsivilla Playwright yedek başarısız: ${error.message}`
+          : "Hepsivilla Playwright yedek başarısız"
+      );
+    }
+  }
   if (hepsivilla) return finalizeScrapedPage(hepsivilla, html);
 
   const villakalkan = scrapeVillakalkanFromHtml(

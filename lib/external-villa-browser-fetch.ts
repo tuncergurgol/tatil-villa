@@ -1,13 +1,20 @@
 /**
  * Cloudflare / bot engeli (403) için Playwright yedek yolu.
- * Sayfayı gerçek Chromium ile açar; aynı oturum cookie'leriyle API JSON çeker.
+ * Sayfayı gerçek Chromium ile açar; aynı oturum cookie'leriyle HTML/JSON çeker.
  *
  * Datacenter IP hard-block ("Attention Required!") tek başına aşılmaz;
- * o durumda residential proxy gerekir:
+ * o durumda residential / ev IP proxy gerekir:
  *   EXTERNAL_SCRAPE_PROXY=http://user:pass@host:port
+ *   veya ev tüneli: http://127.0.0.1:18888
  */
 
 import { chromium, type Browser, type BrowserContext } from "playwright";
+import {
+  getExternalScrapeProxyUrl,
+  hasExternalScrapeProxy,
+} from "@/lib/external-scrape-http";
+
+export { hasExternalScrapeProxy, getExternalScrapeProxyUrl };
 
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -26,7 +33,7 @@ export function isBlockedHttpError(error: unknown): boolean {
 }
 
 function proxyFromEnv(): { server: string } | undefined {
-  const raw = process.env.EXTERNAL_SCRAPE_PROXY?.trim();
+  const raw = getExternalScrapeProxyUrl();
   if (!raw) return undefined;
   return { server: raw };
 }
@@ -37,7 +44,11 @@ async function launchContext(): Promise<{
 }> {
   const browser = await chromium.launch({
     headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"],
+    args: [
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-blink-features=AutomationControlled",
+    ],
     proxy: proxyFromEnv(),
   });
   const context = await browser.newContext({
@@ -54,10 +65,14 @@ async function launchContext(): Promise<{
 export type VillaBrowserSession = {
   html: string;
   fetchJson: <T>(url: string, referer?: string) => Promise<T>;
+  fetchText: (
+    url: string,
+    options?: { method?: string; body?: string; referer?: string }
+  ) => Promise<string>;
 };
 
 /**
- * Sayfayı açıp HTML + cookie’li JSON fetch yardımcısı verir.
+ * Sayfayı açıp HTML + cookie’li JSON/HTML fetch yardımcısı verir.
  * Bitince tarayıcı kapanır.
  */
 export async function withVillaBrowserSession<T>(
@@ -85,7 +100,9 @@ export async function withVillaBrowserSession<T>(
             ) || /just a moment/i.test(body);
           if (challenged) return false;
           if (hasNext) return true;
-          if (/routingData|\"entityId\"|PriceList/i.test(html)) return true;
+          if (/routingData|\"entityId\"|PriceList|price_block|url_ajax_cal/i.test(html)) {
+            return true;
+          }
           return body.length > 400;
         },
         { timeout: 55_000 }
@@ -116,7 +133,40 @@ export async function withVillaBrowserSession<T>(
       return (await response.json()) as T;
     };
 
-    return await fn({ html, fetchJson });
+    const fetchText = async (
+      url: string,
+      options?: { method?: string; body?: string; referer?: string }
+    ): Promise<string> => {
+      const method = (options?.method ?? "GET").toUpperCase();
+      const headers: Record<string, string> = {
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
+        Referer: options?.referer || pageUrl,
+        Origin: new URL(pageUrl).origin,
+      };
+      if (options?.body) {
+        headers["Content-Type"] =
+          "application/x-www-form-urlencoded; charset=UTF-8";
+      }
+      const response =
+        method === "POST"
+          ? await context.request.post(url, {
+              headers,
+              data: options?.body,
+              timeout: 45_000,
+            })
+          : await context.request.get(url, {
+              headers,
+              timeout: 45_000,
+            });
+      if (!response.ok()) {
+        throw new Error(`Sayfa alınamadı (${response.status()}): ${url}`);
+      }
+      return response.text();
+    };
+
+    return await fn({ html, fetchJson, fetchText });
   } finally {
     await browser.close().catch(() => undefined);
   }
