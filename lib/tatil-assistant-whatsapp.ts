@@ -161,7 +161,7 @@ export function normalizeWahaAssistantPayload(payload: unknown): {
   const body = payload as Record<string, unknown>;
 
   const event = typeof body.event === "string" ? body.event : "";
-  if (event && event !== "message") return null;
+  if (event && event !== "message" && event !== "message.any") return null;
 
   const payloadData = (body.payload ?? body) as Record<string, unknown>;
   if (payloadData.fromMe === true) return null;

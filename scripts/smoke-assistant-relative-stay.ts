@@ -5,6 +5,7 @@ import {
   extractMonthWeekCheckIn,
   extractShorthandParty,
   extractStayDates,
+  extractSingleCheckInStay,
   extractExcludedFacilityCategories,
   isVagueStayPeriod,
   isConversationFarewell,
@@ -455,5 +456,43 @@ if (gripeTurn.handled) {
 }
 
 setAssistantRegionCatalog([]);
+
+assert.deepEqual(extractSingleCheckInStay("01.08.2027", augustNow), {
+  checkIn: "2027-08-01",
+  needsNights: true,
+});
+assert.deepEqual(extractSingleCheckInStay("01.08.2027 5 gün", augustNow), {
+  checkIn: "2027-08-01",
+  checkOut: "2027-08-06",
+  needsNights: false,
+});
+assert.equal(extractSingleCheckInStay("6-15 ağustos", augustNow), null);
+
+const singleDateTurn = processFlowStep("01.08.2027", dateAsk, undefined, augustNow);
+assert.equal(singleDateTurn.handled, true);
+if (singleDateTurn.handled) {
+  assert.equal(singleDateTurn.reply, "Kaç gece konaklamak istiyorsunuz.");
+  assert.equal(singleDateTurn.state.checkIn, "2027-08-01");
+  assert.equal(singleDateTurn.state.awaitingNights, true);
+  assert.equal(singleDateTurn.state.checkOut, undefined);
+
+  const fiveDays = processFlowStep("5 gün", singleDateTurn.state, undefined, augustNow);
+  assert.equal(fiveDays.handled, true);
+  if (fiveDays.handled) {
+    assert.equal(fiveDays.state.checkIn, "2027-08-01");
+    assert.equal(fiveDays.state.checkOut, "2027-08-06");
+    assert.equal(fiveDays.state.awaitingNights, false);
+    assert.match(fiveDays.reply, /Kaç kişilik/);
+  }
+}
+
+const together = processFlowStep("01.08.2027 5 gün", dateAsk, undefined, augustNow);
+assert.equal(together.handled, true);
+if (together.handled) {
+  assert.equal(together.state.checkIn, "2027-08-01");
+  assert.equal(together.state.checkOut, "2027-08-06");
+  assert.equal(together.state.awaitingNights, false);
+  assert.match(together.reply, /Kaç kişilik/);
+}
 
 console.log("assistant relative stay smoke ok");

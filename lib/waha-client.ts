@@ -443,6 +443,7 @@ export async function resolveWahaOutboundChatId(
     return { ok: false, error: "Geçersiz telefon numarası" };
   }
 
+  let knownMissing = false;
   try {
     const check = await wahaRequest<WahaCheckExistsResponse>(
       baseUrl,
@@ -451,14 +452,8 @@ export async function resolveWahaOutboundChatId(
     );
 
     if (check.numberExists === false) {
-      return {
-        ok: false,
-        error:
-          "Bu numara WhatsApp'ta kayıtlı görünmüyor. Telefon alanındaki ülke kodunu ve numarayı kontrol edin.",
-      };
-    }
-
-    if (check.chatId?.trim()) {
+      knownMissing = true;
+    } else if (check.chatId?.trim()) {
       return { ok: true, chatId: check.chatId.trim() };
     }
   } catch {
@@ -480,6 +475,14 @@ export async function resolveWahaOutboundChatId(
     }
   } catch {
     // ignore
+  }
+
+  if (knownMissing) {
+    return {
+      ok: false,
+      error:
+        "Bu numara WhatsApp'ta kayıtlı görünmüyor. Telefon alanındaki ülke kodunu ve numarayı kontrol edin.",
+    };
   }
 
   return { ok: true, chatId: `${digits}@c.us` };

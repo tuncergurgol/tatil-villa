@@ -589,9 +589,13 @@ function parseYearToken(raw?: string) {
   return raw.length === 2 ? 2000 + n : n;
 }
 
-function inferStayYear(month: number, day: number, explicitYear?: number) {
+function inferStayYear(
+  month: number,
+  day: number,
+  explicitYear?: number,
+  now: Date = new Date()
+) {
   if (explicitYear) return explicitYear;
-  const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let year = now.getFullYear();
   const candidate = new Date(year, month - 1, day);
@@ -922,12 +926,34 @@ function stayFromDates(start: Date, end: Date) {
 
 function mentionedNights(text: string) {
   const match = foldTr(text).match(
-    /(?:^|\s)(\d{1,2})\s*gece(?:lik|ligi)?(?=$|\s)/
+    /(?:^|\s)(\d{1,2})\s*(?:gece(?:lik|ligi)?|gun(?:luk|lugu)?)(?=$|\s|[.,!?])/
   );
   if (!match?.[1]) return null;
   const nights = Number(match[1]);
   if (!Number.isInteger(nights) || nights < 1 || nights > 180) return null;
   return nights;
+}
+
+/** Tek net tarih: "01.08.2027" / "1 Ağustos 2027". Gece yoksa çıkış sorulur. */
+export function extractSingleCheckInStay(
+  text: string,
+  now: Date = new Date()
+): { checkIn: string; checkOut?: string; needsNights: boolean } | null {
+  if (extractStayDates(text)) return null;
+  const mentions = findDateMentions(text);
+  if (mentions.length !== 1) return null;
+  const mention = mentions[0];
+  if (!mention || mention.month < 1 || mention.month > 12) return null;
+  const year =
+    mention.year ??
+    inferStayYear(mention.month, mention.day, mention.year, now);
+  const checkIn = toDateKey(year, mention.month, mention.day);
+  if (!checkIn) return null;
+  const nights = mentionedNights(text);
+  if (nights == null) return { checkIn, needsNights: true };
+  const checkOut = shiftDateKey(checkIn, nights);
+  if (!checkOut || checkIn >= checkOut) return { checkIn, needsNights: true };
+  return { checkIn, checkOut, needsNights: false };
 }
 
 function nightsFromReply(text: string) {
@@ -1253,6 +1279,7 @@ export function isVagueStayPeriod(text: string) {
     extractStayDates(text) ||
     extractRelativeStay(text) ||
     extractMonthWeekCheckIn(text) ||
+    extractSingleCheckInStay(text) ||
     /\d/.test(text)
   ) {
     return false;
@@ -2380,7 +2407,9 @@ export function applyCriterionUpdate(
   const next: AssistantSearchState = { ...state };
   const todayStay = extractTodayCheckInStay(text, now);
   const monthWeek = extractMonthWeekCheckIn(text, now);
-  const dates = todayStay || monthWeek ? null : extractStayDates(text);
+  const singleStay =
+    todayStay || monthWeek ? null : extractSingleCheckInStay(text, now);
+  const dates = todayStay || monthWeek || singleStay ? null : extractStayDates(text);
   if (todayStay) {
     next.checkIn = todayStay.checkIn;
     next.checkOut = todayStay.needsNights ? undefined : todayStay.checkOut;
@@ -2390,6 +2419,11 @@ export function applyCriterionUpdate(
     next.checkIn = monthWeek.checkIn;
     next.checkOut = undefined;
     next.awaitingNights = monthWeek.needsNights;
+    next.askedNetDates = false;
+  } else if (singleStay) {
+    next.checkIn = singleStay.checkIn;
+    next.checkOut = singleStay.needsNights ? undefined : singleStay.checkOut;
+    next.awaitingNights = singleStay.needsNights;
     next.askedNetDates = false;
   } else if (dates) {
     Object.assign(next, dates);
@@ -2646,10 +2680,30 @@ function tryParseStep(
 
   if (step === "awaiting_dates") {
     const dates = extractStayDates(userText);
-    if (!dates) return null;
+    const single = dates ? null : extractSingleCheckInStay(userText);
+    if (!dates && !single) return null;
+    if (single?.needsNights) {
+      const nextState: AssistantSearchState = {
+        ...state,
+        checkIn: single.checkIn,
+        checkOut: undefined,
+        awaitingNights: true,
+        askedNetDates: false,
+      };
+      return {
+        handled: true,
+        reply: buildFlowReply("awaiting_nights", nextState),
+        state: nextState,
+        readyToSearch: false,
+      };
+    }
     const nextState: AssistantSearchState = {
       ...state,
-      ...dates,
+      ...(dates ?? {
+        checkIn: single?.checkIn,
+        checkOut: single?.checkOut,
+      }),
+      awaitingNights: false,
       askedNetDates: false,
     };
     return {
@@ -3034,7 +3088,7 @@ export function isFreshVillaRequest(text: string) {
     return false;
   }
   if (extractShorthandParty(text)) return false;
-  if (mentionsTodayCheckIn(text)) return false;
+  if (mentionsTodayCheckIn(text) || extractSingleCheckInStay(text)) return false;
   if (regionHitsInText(text).length > 0 || extractAmenityNames(text).length > 0) return false;
   return /laz[ıi]m|istiyor|ar[ıi]yor|bakar|gerek|bul|öner|oner/.test(lower);
 }
@@ -3273,6 +3327,29 @@ export function processFlowStep(
       }
       return replyForResolved(next);
     }
+  }
+
+  const singleStay = extractSingleCheckInStay(userText, now);
+  if (singleStay && (!state.checkIn || state.awaitingNights || !state.checkOut)) {
+    const harvested = applyShorthandParty(
+      harvestKnownSlots(userText, state, now),
+      userText
+    );
+    const next: AssistantSearchState = {
+      ...harvested,
+      checkIn: singleStay.checkIn,
+      checkOut: singleStay.needsNights ? undefined : singleStay.checkOut,
+      awaitingNights: singleStay.needsNights,
+      askedNetDates: false,
+      sentVillaIds: [],
+      moreOptionRounds: 0,
+      pendingConfirm: undefined,
+      confirmQueue: undefined,
+    };
+    if (singleStay.needsNights) {
+      return finishTurn("Kaç gece konaklamak istiyorsunuz.", next, false);
+    }
+    return replyForResolved(next);
   }
 
   if (state.awaitingNights && state.checkIn && !state.checkOut) {
