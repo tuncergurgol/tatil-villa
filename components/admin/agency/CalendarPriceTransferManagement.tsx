@@ -654,8 +654,8 @@ export default function CalendarPriceTransferManagement({
     return (
       <tr className="border-t border-gray-200 bg-gray-50">
         <th className={thFilterClass} />
-        <th className={thFilterClass}>
-          <div className="space-y-1.5">
+        <th className={`${thFilterClass} whitespace-normal overflow-visible`}>
+          <div className="flex min-w-0 flex-col gap-1">
             <input
               type="text"
               value={columnFilters.villaSearch}
@@ -663,6 +663,7 @@ export default function CalendarPriceTransferManagement({
                 updateColumnFilter("villaSearch", event.target.value)
               }
               placeholder="ID / ad ara"
+              aria-label="Villa ID veya adı ara"
               className={filterInputClass}
             />
             <input
@@ -672,6 +673,7 @@ export default function CalendarPriceTransferManagement({
                 updateColumnFilter("originalNameSearch", event.target.value)
               }
               placeholder="Orijinal ad ara"
+              aria-label="Villa orijinal adı ara"
               className={filterInputClass}
             />
           </div>
@@ -956,7 +958,7 @@ export default function CalendarPriceTransferManagement({
           <div className="max-h-[min(72vh,920px)] overflow-auto">
             <table className="w-full min-w-[1000px] table-fixed text-left text-sm">
               <TransferTableColGroup />
-              <thead className="sticky top-0 z-20 bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500 shadow-[0_1px_0_#e5e7eb]">
+              <thead className="sticky top-0 z-20 overflow-visible bg-gray-50 text-[11px] font-semibold uppercase tracking-wide text-gray-500 shadow-[0_1px_0_#e5e7eb]">
                 <tr>
                   <th className={thHeadClass}>Seç</th>
                   <th className={thHeadClass}>Villa ID — Ad</th>

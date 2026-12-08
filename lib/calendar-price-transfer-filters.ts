@@ -68,7 +68,7 @@ export function applyCalendarPriceTransferColumnFilters(
   filters: CalendarPriceTransferColumnFilters
 ) {
   return rows.filter((row) => {
-    const villaLabel = `${row.villaId ?? ""} ${row.name}`.trim();
+    const villaLabel = `${row.villaId ?? ""} ${row.name} ${row.originalName}`.trim();
     if (
       filters.villaSearch.trim() &&
       !includesSearchText(villaLabel, filters.villaSearch)
