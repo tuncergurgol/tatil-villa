@@ -1,0 +1,84 @@
+# main dalına her push'ta Radore production sunucusuna deploy eder.
+# Sunucuda mevcut deploy scriptini çalıştırır:
+#   cd /var/www/tatil-villa && bash scripts/deploy/02-deploy-update.sh
+#
+# Gerekli GitHub secret'ları (Settings > Secrets and variables > Actions):
+#   RADORE_SSH_KEY      Sunucuya root olarak girebilen özel anahtar (sadece bu iş için üretilmiş olmalı)
+#   RADORE_KNOWN_HOSTS  (önerilir) `ssh-keyscan -t ed25519 185.184.210.96` çıktısı
+# RADORE_SSH_KEY tanımlı değilse iş akışı deploy yapmadan, hata vermeden geçer.
+name: Deploy (Radore)
+
+on:
+  push:
+    branches: [main]
+
+# Aynı anda tek deploy; yenisi gelirse çalışan deploy yarıda kesilmez, sıraya girer.
+concurrency:
+  group: deploy-radore
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://www.tatildeyiz.com.tr
+    env:
+      HOST: 185.184.210.96
+      SSH_USER: root
+      APP_DIR: /var/www/tatil-villa
+    steps:
+      - name: Secret kontrolü
+        id: check
+        env:
+          SSH_KEY: ${{ secrets.RADORE_SSH_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::RADORE_SSH_KEY secret'ı tanımlı değil; deploy atlandı."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: SSH hazırlığı
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          SSH_KEY: ${{ secrets.RADORE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RADORE_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/radore
+          chmod 600 ~/.ssh/radore
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::RADORE_KNOWN_HOSTS tanımlı değil; sunucu anahtarı ssh-keyscan ile alınıyor."
+            ssh-keyscan -t ed25519,ecdsa,rsa -T 15 "$HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          ssh -i ~/.ssh/radore -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o ServerAliveInterval=30 -o ConnectTimeout=20 \
+              "$SSH_USER@$HOST" \
+              "cd '$APP_DIR' && bash scripts/deploy/02-deploy-update.sh"
+
+      - name: Site kontrolü
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          for url in https://www.tatildeyiz.com.tr https://www.balayivillacisi.com https://www.tatilvillacisi.com https://bont.tatildeyiz.com.tr/admin/login; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -L "$url" || echo 000)
+            echo "$url -> $code"
+            case "$code" in 2*|3*) ;; *) echo "::error::$url yanıt kodu $code"; fail=1;; esac
+          done
+          exit "${fail:-0}"
+
+      - name: Temizlik
+        if: always()
+        run: rm -f ~/.ssh/radore
