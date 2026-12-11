@@ -15,6 +15,7 @@ import {
   reminderAtHour,
   stayStillAhead,
 } from "@/lib/customer-reminder-rules";
+import { hasRecentPaymentInfo } from "@/lib/tatil-assistant-guest-notice";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
 import { buildFlowReply, resolveFlowStep } from "@/lib/tatil-assistant-flow";
 import type { AssistantSearchState } from "@/lib/tatil-assistant-types";
@@ -306,6 +307,18 @@ export async function runOptionsFollowUps(now = new Date()) {
       });
       continue;
     }
+    if (await hasRecentPaymentInfo(phone)) {
+      await prisma.customerReminder.update({
+        where: { id: item.id },
+        data: {
+          status: "closed",
+          closedReason: "prepayment_shared",
+          nextRunAt: null,
+        },
+      });
+      closed += 1;
+      continue;
+    }
     const stage = item.stage === "week" ? "week" : "first";
     const text = optionsFollowUpMessage(item.id, stage);
     try {
@@ -475,6 +488,17 @@ export async function runPriceWatches() {
       await prisma.customerReminder.update({
         where: { id: item.id },
         data: { note: "Telefon yok" },
+      });
+      continue;
+    }
+    if (await hasRecentPaymentInfo(phone)) {
+      await prisma.customerReminder.update({
+        where: { id: item.id },
+        data: {
+          status: "closed",
+          closedReason: "prepayment_shared",
+          nextRunAt: null,
+        },
       });
       continue;
     }

@@ -62,6 +62,8 @@ export function reminderStateLabel(row: {
       return "Fiyat beklemeye alındı";
     case "manual":
       return "Elle kapatıldı";
+    case "prepayment_shared":
+      return "Ödeme bilgisi gönderildi";
     default:
       return "Kapandı";
   }

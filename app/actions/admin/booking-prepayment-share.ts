@@ -409,6 +409,24 @@ export async function sendBookingPrepaymentInfoAction(
     },
   });
 
+  await prisma.bookingScheduledMessageLog.upsert({
+    where: {
+      bookingId_templateRowNo: {
+        bookingId: data.bookingId,
+        templateRowNo: template.rowNo,
+      },
+    },
+    create: {
+      bookingId: data.bookingId,
+      templateRowNo: template.rowNo,
+      channels: sentChannels.join(","),
+    },
+    update: {
+      channels: sentChannels.join(","),
+      sentAt: new Date(),
+    },
+  });
+
   revalidatePath("/admin/rezervasyonlar");
 
   return { success: true, channels: sentChannels, activityLogs };
