@@ -11,6 +11,10 @@ name: Deploy (Radore)
 on:
   push:
     branches: [main]
+    # Sadece workflow/doküman değişince sunucuyu boşuna yeniden derleme
+    paths-ignore:
+      - ".github/**"
+      - "**.md"
 
 # Aynı anda tek deploy; yenisi gelirse çalışan deploy yarıda kesilmez, sıraya girer.
 concurrency:
@@ -72,10 +76,17 @@ jobs:
       - name: Site kontrolü
         if: steps.check.outputs.enabled == 'true'
         run: |
-          for url in https://www.tatildeyiz.com.tr https://www.balayivillacisi.com https://www.tatilvillacisi.com https://bont.tatildeyiz.com.tr/admin/login; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -L "$url" || echo 000)
-            echo "$url -> $code"
-            case "$code" in 2*|3*) ;; *) echo "::error::$url yanıt kodu $code"; fail=1;; esac
+          # Cloudflare, GitHub sunucularından gelen istekleri bot olarak engelliyor (403).
+          # Bu yüzden Cloudflare'i atlayıp doğrudan sunucuya (nginx) soruyoruz.
+          # -k: sunucudaki sertifika Origin/kendinden imzalı olabilir.
+          for entry in www.tatildeyiz.com.tr/ www.balayivillacisi.com/ www.tatilvillacisi.com/ bont.tatildeyiz.com.tr/admin/login; do
+            host="${entry%%/*}"
+            path="/${entry#*/}"
+            code=$(curl -sk -o /dev/null -w '%{http_code}' --max-time 30 \
+              --retry 5 --retry-delay 5 --retry-all-errors \
+              --resolve "$host:443:$HOST" "https://$host$path" || true)
+            echo "$host$path -> $code"
+            case "$code" in 2*|3*) ;; *) echo "::error::$host$path yanıt kodu $code"; fail=1;; esac
           done
           exit "${fail:-0}"
 
