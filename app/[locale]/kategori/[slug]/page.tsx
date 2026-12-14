@@ -30,7 +30,10 @@ import {
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
 import { publicPageRobots } from "@/lib/public-page-robots";
-import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
+import {
+  resolvePublicMetadataTitle,
+  resolvePublicTitleBrand,
+} from "@/lib/public-page-title";
 import { getCuratedFacilityTopicGuide } from "@/lib/seo-topic-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { villaPublicPath } from "@/lib/villa-public-path";
@@ -58,17 +61,11 @@ export async function generateMetadata({
       ? getCuratedFacilityTopicGuide(
           facility.slug,
           site.key,
-          site.brandName,
+          resolvePublicTitleBrand(site),
           region?.name
         )
       : null;
-  const facilityTitle = (() => {
-    const raw = facility.seoTitle?.trim();
-    if (!raw) return facilityLabel;
-    const foreign = /tatildeyiz/i.test(raw) && site.key !== "tatildeyiz";
-    if (foreign) return region ? `${region.name} ${facilityLabel}` : facilityLabel;
-    return raw;
-  })();
+  const facilityTitle = facility.seoTitle?.trim() || facilityLabel;
   const title =
     curated?.title ||
     (region ? `${region.name} ${facilityLabel}` : facilityTitle);
@@ -137,7 +134,7 @@ export default async function KategoriPage({ params }: PageProps) {
       ? getCuratedFacilityTopicGuide(
           facility.slug,
           site.key,
-          site.brandName,
+          resolvePublicTitleBrand(site),
           region?.name
         )
       : null;
@@ -146,7 +143,7 @@ export default async function KategoriPage({ params }: PageProps) {
     siteKey: site.key,
     facilityName: facilityLabel,
     facilitySlug: facility.slug,
-    brandName: site.brandName,
+    brandName: resolvePublicTitleBrand(site),
     longDescription: facility.longDescription,
     villaCount: search.totalCount,
     regionName: region?.name,

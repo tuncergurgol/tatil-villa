@@ -25,7 +25,10 @@ import { EARLY_BOOKING_PRICE_YEAR } from "@/lib/home-campaigns";
 import { Link } from "@/lib/i18n/navigation";
 import { villaPublicPath } from "@/lib/villa-public-path";
 import { getFacilityCategoryBySlug } from "@/lib/queries/seo-category";
-import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
+import {
+  resolvePublicMetadataTitle,
+  resolvePublicTitleBrand,
+} from "@/lib/public-page-title";
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -43,7 +46,7 @@ export async function generateMetadata({
   const site = await getPublicSiteProfile(company);
   const guide =
     locale === "tr"
-      ? getCuratedTemaGuide(slug, site.key, site.brandName)
+      ? getCuratedTemaGuide(slug, site.key, resolvePublicTitleBrand(site))
       : null;
   if (!guide) {
     return { title: "Tema", robots: publicPageRobots(locale, temaPath(slug), false) };
@@ -62,7 +65,7 @@ export default async function TemaPage({ params }: PageProps) {
 
   const company = await getCompanySettings();
   const site = await getPublicSiteProfile(company);
-  const guide = getCuratedTemaGuide(slug, site.key, site.brandName);
+  const guide = getCuratedTemaGuide(slug, site.key, resolvePublicTitleBrand(site));
   if (!guide) notFound();
 
   const copy = getPublicListingCopy(site.key, locale);

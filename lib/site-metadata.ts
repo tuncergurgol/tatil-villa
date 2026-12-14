@@ -6,6 +6,10 @@ import { siteConfig } from "@/lib/data";
 import { getPublicSiteProfile } from "@/lib/public-site-profile";
 import { getCompanySettings } from "@/lib/queries/company-settings";
 import { getPublicSiteTracking } from "@/lib/queries/public-site-tracking";
+import {
+  normalizePublicPageTitle,
+  resolvePublicTitleBrand,
+} from "@/lib/public-page-title";
 import { buildSearchEngineVerification } from "@/lib/search-discovery";
 
 export function resolveMetadataBase(domain: string): URL {
@@ -31,9 +35,10 @@ export async function buildRootMetadata(): Promise<Metadata> {
   const site = await getPublicSiteProfile(settings);
   const tracking = await getPublicSiteTracking(site.key);
   const metadataBase = resolveMetadataBase(site.domain || siteConfig.name);
-  const title =
-    site.seoTitle?.trim() ||
-    `${siteConfig.name} - ${siteConfig.tagline}`;
+  const title = normalizePublicPageTitle(
+    site.seoTitle?.trim() || `${siteConfig.name} - ${siteConfig.tagline}`,
+    site
+  );
   const description =
     site.seoDescription?.trim() ||
     "Türkiye'nin en güzel bölgelerinde villa ve bungalov kiralama.";
@@ -50,7 +55,7 @@ export async function buildRootMetadata(): Promise<Metadata> {
     metadataBase,
     title: {
       default: title,
-      template: `%s | ${site.brandName || siteConfig.name}`,
+      template: `%s | ${resolvePublicTitleBrand(site) || siteConfig.name}`,
     },
     description,
     applicationName: site.brandName || siteConfig.name,

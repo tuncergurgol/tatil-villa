@@ -31,12 +31,42 @@ assert.deepEqual(doubled, {
 const plain = resolvePublicMetadataTitle("Kalkan Balayı Villaları", site);
 assert.equal(plain, "Kalkan Balayı Villaları");
 
+const tatildeyiz = {
+  ...site,
+  key: "tatildeyiz",
+  brandName: "tatildeyiz.com.tr",
+  domain: "www.tatildeyiz.com.tr",
+};
+
 assert.equal(
   stripRedundantDomainTitleSuffix(
     "Tatildeyiz - Tatilin Keyfini Çıkarın | tatildeyiz.com.tr",
-    { ...site, key: "tatildeyiz", brandName: "Tatildeyiz", domain: "www.tatildeyiz.com.tr" }
+    { ...tatildeyiz, brandName: "Tatildeyiz" }
   ),
   "Tatildeyiz - Tatilin Keyfini Çıkarın"
+);
+
+assert.deepEqual(
+  resolvePublicMetadataTitle("Tatildeyiz - Tatilin Keyfini Çıkarın", tatildeyiz),
+  { absolute: "Tatildeyiz - Tatilin Keyfini Çıkarın" }
+);
+
+assert.deepEqual(
+  resolvePublicMetadataTitle(
+    "Deniz Manzaralı Villalar | tatildeyiz.com.tr",
+    tatildeyiz
+  ),
+  { absolute: "Deniz Manzaralı Villalar | Tatildeyiz" }
+);
+
+assert.deepEqual(
+  resolvePublicMetadataTitle("Jakuzili Bungalov | Tatildeyiz", {
+    ...site,
+    key: "glamping-turkey",
+    brandName: "Glamping Turkey",
+    domain: "www.glampingturkey.com",
+  }),
+  { absolute: "Jakuzili Bungalov | Glamping Turkey" }
 );
 
 console.log("smoke-public-page-title: OK");

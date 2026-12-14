@@ -26,7 +26,10 @@ import {
   buildFaqPageJsonLd,
 } from "@/lib/seo-json-ld";
 import { publicPageRobots } from "@/lib/public-page-robots";
-import { resolvePublicMetadataTitle } from "@/lib/public-page-title";
+import {
+  resolvePublicMetadataTitle,
+  resolvePublicTitleBrand,
+} from "@/lib/public-page-title";
 import { getCuratedRegionSeoGuide } from "@/lib/seo-region-guides";
 import { Link } from "@/lib/i18n/navigation";
 import { prisma } from "@/lib/db";
@@ -48,7 +51,7 @@ export async function generateMetadata({
 
   const curated =
     locale === "tr"
-      ? getCuratedRegionSeoGuide(slug, site.key, site.brandName)
+      ? getCuratedRegionSeoGuide(slug, site.key, resolvePublicTitleBrand(site))
       : null;
   const title =
     curated?.title ||
@@ -81,7 +84,7 @@ export default async function RehberPage({ params }: PageProps) {
   const curatedGuide = getCuratedRegionSeoGuide(
     slug,
     site.key,
-    site.brandName
+    resolvePublicTitleBrand(site)
   );
   const search = await getVillaSearchResults({
     region: region.slug,
@@ -100,7 +103,7 @@ export default async function RehberPage({ params }: PageProps) {
     siteKey: site.key,
     regionName: region.name,
     regionSlug: region.slug,
-    brandName: site.brandName,
+    brandName: resolvePublicTitleBrand(site),
     longDescription: region.longDescription || region.description,
     villaCount: search.totalCount,
   });

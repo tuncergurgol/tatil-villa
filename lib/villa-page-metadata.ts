@@ -11,6 +11,10 @@ import {
   isIndexableLocale,
   publicIndexingRobots,
 } from "@/lib/public-indexing";
+import {
+  ensurePublicTitleBrand,
+  resolvePublicTitleBrand,
+} from "@/lib/public-page-title";
 import { getVillaShowcaseImage } from "@/lib/villa-gallery";
 
 export type VillaMetadataSource = {
@@ -27,38 +31,11 @@ function stripHtml(value: string): string {
   return value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function normalizeDomain(domain: string): string {
-  return domain
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
-}
-
-function titleAlreadyIncludesBrand(seoTitle: string, brand: string, domain: string) {
-  const folded = seoTitle.toLocaleLowerCase("tr-TR");
-  const brandFold = brand.toLocaleLowerCase("tr-TR");
-  const domainFold = normalizeDomain(domain).toLocaleLowerCase("tr-TR");
-  const apex = domainFold.replace(/^www\./, "");
-  return (
-    folded.includes(brandFold) ||
-    folded.includes(domainFold) ||
-    folded.includes(apex)
-  );
-}
-
 function resolveVillaPageTitle(
   villa: VillaMetadataSource,
   site: PublicSiteProfile
 ): string {
-  const brand = site.brandName.trim() || normalizeDomain(site.domain);
-  const seoTitle = villa.seoTitle?.trim();
-  if (seoTitle) {
-    if (titleAlreadyIncludesBrand(seoTitle, brand, site.domain)) {
-      return seoTitle;
-    }
-    return `${seoTitle} | ${brand}`;
-  }
-  return `${villa.name} | ${brand}`;
+  return ensurePublicTitleBrand(villa.seoTitle?.trim() || villa.name, site);
 }
 
 function resolveVillaPageDescription(
@@ -103,7 +80,7 @@ export function buildVillaDetailMetadata(
       alternateLocale: locales
         .filter((item) => item !== locale)
         .map((item) => openGraphLocale(item)),
-      siteName: site.brandName || domain,
+      siteName: resolvePublicTitleBrand(site) || domain,
       title,
       description,
       url: pageUrl,
