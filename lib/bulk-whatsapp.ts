@@ -1,3 +1,6 @@
+/** Yeni kampanyalarda varsayılan: gerçekten 60 sn’de bir mesaj */
+export const DEFAULT_BULK_WHATSAPP_INTERVAL_SECONDS = 60;
+
 export const BULK_WHATSAPP_WEEKDAYS = [
   { id: "MON", label: "Pazartesi" },
   { id: "TUE", label: "Salı" },

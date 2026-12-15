@@ -33,6 +33,7 @@ import {
   BULK_WHATSAPP_CAMPAIGN_STATUS_LABELS,
   BULK_WHATSAPP_MESSAGE_STATUS_LABELS,
   BULK_WHATSAPP_WEEKDAYS,
+  DEFAULT_BULK_WHATSAPP_INTERVAL_SECONDS,
   messageCustomerName,
 } from "@/lib/bulk-whatsapp";
 import type { BulkWhatsappPageData } from "@/lib/queries/bulk-whatsapp";
@@ -62,10 +63,14 @@ function formatDateTime(value: Date | string | null | undefined) {
 function browserShouldSend(campaign: {
   status: string;
   lastProcessedAt?: Date | string | null;
+  intervalSeconds?: number;
 } | null) {
   if (!campaign || campaign.status !== "RUNNING") return false;
   if (!campaign.lastProcessedAt) return true;
-  return Date.now() - new Date(campaign.lastProcessedAt).getTime() >= 20_000;
+  const intervalMs =
+    Math.max(1, campaign.intervalSeconds ?? DEFAULT_BULK_WHATSAPP_INTERVAL_SECONDS) *
+    1000;
+  return Date.now() - new Date(campaign.lastProcessedAt).getTime() >= intervalMs;
 }
 
 function activeGreetingLabel(campaign: {
@@ -198,7 +203,9 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
   const [salutation, setSalutation] = useState<SalutationMode>("NONE");
   const [useCustomerName, setUseCustomerName] = useState(false);
   const [appendTimestamp, setAppendTimestamp] = useState(false);
-  const [intervalSeconds, setIntervalSeconds] = useState(5);
+  const [intervalSeconds, setIntervalSeconds] = useState(
+    DEFAULT_BULK_WHATSAPP_INTERVAL_SECONDS
+  );
   const [tagFilterIds, setTagFilterIds] = useState<string[]>([]);
   const [tagExcludeIds, setTagExcludeIds] = useState<string[]>([]);
   const [recipientCount, setRecipientCount] = useState<number | null>(null);
@@ -308,6 +315,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
             failedCount: campaign.failedCount,
             totalCount: campaign.totalCount,
             lastProcessedAt: campaign.lastProcessedAt,
+            intervalSeconds: campaign.intervalSeconds,
           }
         : current
     );
@@ -394,6 +402,17 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
           continue;
         }
 
+        if ("waitingInterval" in result && result.waitingInterval) {
+          await new Promise((resolve) =>
+            setTimeout(
+              resolve,
+              result.waitMs ??
+                Math.max(1, intervalSeconds) * 1000
+            )
+          );
+          continue;
+        }
+
         setActiveCampaign((current) =>
           current
             ? {
@@ -402,6 +421,7 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                 sentCount: result.sentCount ?? current.sentCount,
                 failedCount: result.failedCount ?? current.failedCount,
                 totalCount: result.totalCount ?? current.totalCount,
+                lastProcessedAt: new Date(),
               }
             : current
         );
@@ -427,7 +447,11 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
         }
 
         await new Promise((resolve) =>
-          setTimeout(resolve, result.waitMs ?? intervalSeconds * 1000)
+          setTimeout(
+            resolve,
+            result.waitMs ??
+              Math.max(1, intervalSeconds) * 1000
+          )
         );
       }
 
@@ -822,9 +846,17 @@ export default function BulkWhatsappManagement({ data }: BulkWhatsappManagementP
                 min={1}
                 max={3600}
                 value={intervalSeconds}
-                onChange={(e) => setIntervalSeconds(Number(e.target.value) || 5)}
+                onChange={(e) =>
+                  setIntervalSeconds(
+                    Number(e.target.value) || DEFAULT_BULK_WHATSAPP_INTERVAL_SECONDS
+                  )
+                }
                 className="w-full rounded-xl border border-gray-200 px-3 py-2"
               />
+              <span className="mt-1 block text-xs text-gray-500">
+                Varsayılan 60 saniye. Sunucu da bu aralığı zorunlu tutar; daha sık
+                mesaj gitmez.
+              </span>
             </label>
 
           </div>

@@ -88,7 +88,12 @@ const campaignSchema = z.object({
   salutation: z.enum(["NONE", "SAYIN", "MERHABA"]).default("NONE"),
   appendTimestamp: z.coerce.boolean().default(false),
   useCustomerName: z.coerce.boolean().default(false),
-  intervalSeconds: z.coerce.number().int().min(1).max(3600).default(5),
+  intervalSeconds: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(3600)
+    .default(60),
   tagFilterIds: z.array(z.string()).default([]),
   tagExcludeIds: z.array(z.string()).default([]),
   scheduleEnabled: z.coerce.boolean().default(false),
@@ -217,6 +222,7 @@ export async function getBulkWhatsappReportAction(filters?: {
         salutation: true,
         useCustomerName: true,
         appendTimestamp: true,
+        intervalSeconds: true,
         sentCount: true,
         failedCount: true,
         totalCount: true,

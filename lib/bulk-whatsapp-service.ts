@@ -281,7 +281,25 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
       sentCount: campaign.sentCount,
       failedCount: campaign.failedCount,
       totalCount: campaign.totalCount,
+      waitMs: Math.max(1, campaign.intervalSeconds) * 1000,
     };
+  }
+
+  const intervalMs = Math.max(1, campaign.intervalSeconds) * 1000;
+  if (campaign.lastProcessedAt) {
+    const elapsed = Date.now() - campaign.lastProcessedAt.getTime();
+    if (elapsed < intervalMs) {
+      return {
+        ok: true as const,
+        waitingInterval: true,
+        done: false,
+        status: campaign.status,
+        sentCount: campaign.sentCount,
+        failedCount: campaign.failedCount,
+        totalCount: campaign.totalCount,
+        waitMs: Math.max(250, intervalMs - elapsed),
+      };
+    }
   }
 
   const nextMessage = await prisma.bulkWhatsappOutboundMessage.findFirst({
@@ -324,13 +342,20 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
   }
 
   if (await isBlacklistedContact({ phone: nextMessage.phone })) {
-    await prisma.bulkWhatsappOutboundMessage.update({
-      where: { id: nextMessage.id },
-      data: {
-        status: BulkWhatsappMessageStatus.CANCELLED,
-        errorMessage: "Kara liste — pazarlama mesajı gönderilmedi",
-      },
-    });
+    const now = new Date();
+    await prisma.$transaction([
+      prisma.bulkWhatsappOutboundMessage.update({
+        where: { id: nextMessage.id },
+        data: {
+          status: BulkWhatsappMessageStatus.CANCELLED,
+          errorMessage: "Kara liste — pazarlama mesajı gönderilmedi",
+        },
+      }),
+      prisma.bulkWhatsappCampaign.update({
+        where: { id: campaignId },
+        data: { lastProcessedAt: now },
+      }),
+    ]);
     const done = await finalizeCampaignIfDone(campaignId);
     return {
       ok: true as const,
@@ -340,6 +365,7 @@ export async function processBulkWhatsappCampaignNext(campaignId: string) {
       sentCount: campaign.sentCount,
       failedCount: campaign.failedCount,
       totalCount: campaign.totalCount,
+      waitMs: intervalMs,
     };
   }
 

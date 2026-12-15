@@ -362,7 +362,7 @@ model BulkWhatsappCampaign {
   salutation        BulkWhatsappSalutation     @default(NONE)
   appendTimestamp   Boolean                    @default(false)
   useCustomerName   Boolean                    @default(false)
-  intervalSeconds   Int                        @default(5)
+  intervalSeconds   Int                        @default(60)
   status            BulkWhatsappCampaignStatus @default(DRAFT)
   tagFilterIds      String[]                   @default([])
   tagExcludeIds     String[]                   @default([])
