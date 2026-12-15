@@ -10,6 +10,7 @@ import {
   sendAssistantWhatsAppMessage,
 } from "@/lib/tatil-assistant-whatsapp";
 import { isBlacklistedContact } from "@/lib/customer-blacklist";
+import { isAssistantManualForPhone } from "@/lib/tatil-assistant-manual";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, skipped: "invalid-phone" });
   }
 
+  if (await isAssistantManualForPhone(phone)) {
+    return NextResponse.json({ ok: true, skipped: "manual" });
+  }
+
   if (!(await shouldAssistantReplyToWhatsappGuest(phone, normalized.text))) {
     return NextResponse.json({ ok: true, skipped: "guest-notice" });
   }
@@ -56,6 +61,14 @@ export async function POST(request: Request) {
       whatsappChatId: normalized.chatId,
       guestPhone: phone,
     });
+
+    if (!result.reply?.trim()) {
+      return NextResponse.json({
+        ok: true,
+        skipped: "empty-reply",
+        conversationId: result.conversationId,
+      });
+    }
 
     if (result.whatsappSent) {
       return NextResponse.json({ ok: true, conversationId: result.conversationId });

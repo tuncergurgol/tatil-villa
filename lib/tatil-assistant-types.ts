@@ -70,4 +70,9 @@ export type AssistantSearchState = {
   siteKey?: string;
   publicDomain?: string;
   publicBrand?: string;
+  /** Müşterinin adını verdiği villa. */
+  requestedVillaId?: string;
+  requestedVillaName?: string;
+  /** Fiyat yok: farklı seçenek teklifine cevap bekleniyor. */
+  awaitingAltOptions?: boolean;
 };

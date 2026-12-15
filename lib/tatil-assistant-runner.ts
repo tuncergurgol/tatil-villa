@@ -22,6 +22,8 @@ import {
   ASSISTANT_MAX_MORE_ROUNDS,
   ASSISTANT_MORE_OPTION_COUNT,
   ASSISTANT_REFRESH_CRITERIA_MESSAGE,
+  ASSISTANT_VILLA_PRICE_WATCH_CONFIRM,
+  assistantMissingVillaPriceOfferMessage,
   buildAssistantLookingMessage,
   formatAssistantVillaOfferMessage,
   formatAssistantVillaSummary,
@@ -32,8 +34,17 @@ import { missingRegionPriceReply } from "@/lib/tatil-assistant-price-gap";
 import {
   handleReminderOnInbound,
   priceGapReply,
+  schedulePriceReminder,
   syncReminderFromAssistantTurn,
 } from "@/lib/customer-reminders";
+import {
+  applyNamedVillaToState,
+  classifyAltOptionsReply,
+  loadAssistantVillaCatalog,
+  matchNamedVilla,
+  villaStayHasPrice,
+} from "@/lib/tatil-assistant-villa-request";
+import { ASSISTANT_STATUS_MANUAL } from "@/lib/tatil-assistant-manual";
 import { createAssistantPublicShareLink } from "@/lib/tatil-assistant-share";
 import { resolveVillaStayQuote } from "@/lib/queries/villa-stay-quote";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
@@ -370,6 +381,45 @@ async function deliverAssistantOffers(input: {
     };
   }
 
+  if (
+    !more &&
+    searchState.requestedVillaId &&
+    searchState.checkIn &&
+    searchState.checkOut &&
+    !(await villaStayHasPrice(
+      searchState.requestedVillaId,
+      searchState.checkIn,
+      searchState.checkOut
+    ))
+  ) {
+    const looking = await describeAssistantSearch(searchState);
+    const follow = assistantMissingVillaPriceOfferMessage(
+      searchState.requestedVillaName || "Bu villa"
+    );
+    const reply = `${looking}\n\n${follow}`;
+    let whatsappSent = false;
+    if (phone) {
+      for (const text of [looking, follow]) {
+        try {
+          await sendAssistantWhatsAppMessage(phone, text);
+          whatsappSent = true;
+        } catch {
+          break;
+        }
+      }
+    }
+    return {
+      reply,
+      webReply: reply,
+      villas: [] as AssistantVillaCard[],
+      searchState: { ...searchState, awaitingAltOptions: true },
+      searchResults: [] as AvailabilitySearchResultItem[],
+      shareUrl: undefined,
+      whatsappSent,
+      refreshed: false,
+    };
+  }
+
   const moreRounds = searchState.moreOptionRounds ?? 0;
   if (more && moreRounds >= ASSISTANT_MAX_MORE_ROUNDS) {
     const nextState = refreshCriteriaState(searchState);
@@ -669,12 +719,31 @@ export async function processAssistantMessage(
 
   if (!conversation && input.whatsappChatId) {
     conversation = await prisma.tatilAssistantConversation.findFirst({
-      where: { whatsappChatId: input.whatsappChatId, status: "active" },
+      where: {
+        whatsappChatId: input.whatsappChatId,
+        status: { in: ["active", ASSISTANT_STATUS_MANUAL] },
+      },
       include: {
         messages: { orderBy: { createdAt: "desc" }, take: 40 },
       },
       orderBy: { updatedAt: "desc" },
     });
+  }
+
+  if (!conversation && input.guestPhone) {
+    const digits = String(input.guestPhone).replace(/\D/g, "").slice(-10);
+    if (digits.length === 10) {
+      conversation = await prisma.tatilAssistantConversation.findFirst({
+        where: {
+          guestPhone: { contains: digits },
+          status: { in: ["active", ASSISTANT_STATUS_MANUAL] },
+        },
+        include: {
+          messages: { orderBy: { createdAt: "desc" }, take: 40 },
+        },
+        orderBy: { updatedAt: "desc" },
+      });
+    }
   }
 
   if (!conversation) {
@@ -709,6 +778,24 @@ export async function processAssistantMessage(
     return {
       conversationId: conversation.id,
       reply: lastAssistant?.content ?? context.welcomeMessage,
+    };
+  }
+
+  if (conversation.status === ASSISTANT_STATUS_MANUAL) {
+    if (!input.reuseLastUserMessage) {
+      await prisma.tatilAssistantMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: "user",
+          content: userText,
+          metadata: { manual: true },
+        },
+      });
+    }
+    return {
+      conversationId: conversation.id,
+      reply: "",
+      whatsappSent: true,
     };
   }
 
@@ -789,9 +876,10 @@ export async function processAssistantMessage(
     ),
     assistantSite
   );
-  const [featureCatalog, regionCatalog] = await Promise.all([
+  const [featureCatalog, regionCatalog, villaCatalog] = await Promise.all([
     loadAssistantFeatureCatalog(),
     loadAssistantRegionCatalog(),
+    loadAssistantVillaCatalog(),
   ]);
   setAssistantFeatureCatalog(featureCatalog);
   setAssistantRegionCatalog(regionCatalog);
@@ -802,6 +890,16 @@ export async function processAssistantMessage(
   const history = input.reuseLastUserMessage
     ? priorUserTexts.slice(0, -1)
     : priorUserTexts;
+  {
+    const named =
+      matchNamedVilla(userText, villaCatalog) ||
+      (!searchState.requestedVillaId
+        ? matchNamedVilla([...history, userText].join("\n"), villaCatalog)
+        : null);
+    if (named) {
+      searchState = applyNamedVillaToState(searchState, named);
+    }
+  }
   const confirmationOpen = Boolean(
     searchState.pendingConfirm || searchState.confirmQueue?.length
   );
@@ -848,6 +946,110 @@ export async function processAssistantMessage(
     );
   }
   const turnContext = { hasPriorStay };
+
+  if (searchState.awaitingAltOptions) {
+    const decision = classifyAltOptionsReply(userText);
+    const phone =
+      searchState.guestPhone?.trim() ||
+      conversation.guestPhone?.trim() ||
+      input.guestPhone?.trim();
+    let reply = "";
+    let nextState = searchState;
+    let searchResults: AvailabilitySearchResultItem[] = [];
+    let villas: AssistantVillaCard[] | undefined;
+    let shareUrl: string | undefined;
+    let whatsappSent = false;
+
+    if (decision === "no") {
+      nextState = { ...searchState, awaitingAltOptions: false };
+      await schedulePriceReminder({
+        conversationId: conversation.id,
+        phone,
+        guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+        searchState: nextState,
+      });
+      reply = ASSISTANT_VILLA_PRICE_WATCH_CONFIRM;
+      if (phone) {
+        try {
+          await sendAssistantWhatsAppMessage(phone, reply);
+          whatsappSent = true;
+        } catch {
+          whatsappSent = false;
+        }
+      }
+    } else if (decision === "yes") {
+      nextState = {
+        ...searchState,
+        awaitingAltOptions: false,
+        requestedVillaId: undefined,
+        requestedVillaName: undefined,
+      };
+      const finalized = await deliverAssistantOffers({
+        searchState: nextState,
+        phone,
+        more: false,
+      });
+      reply =
+        channel === "web" && finalized.webReply
+          ? finalized.webReply
+          : finalized.reply;
+      villas = channel === "web" ? finalized.villas : undefined;
+      nextState = finalized.searchState;
+      searchResults = finalized.searchResults;
+      shareUrl = finalized.shareUrl;
+      whatsappSent = finalized.whatsappSent;
+    } else {
+      reply = assistantMissingVillaPriceOfferMessage(
+        searchState.requestedVillaName || "Bu villa"
+      );
+      if (phone) {
+        try {
+          await sendAssistantWhatsAppMessage(phone, reply);
+          whatsappSent = true;
+        } catch {
+          whatsappSent = false;
+        }
+      }
+    }
+
+    await prisma.tatilAssistantConversation.update({
+      where: { id: conversation.id },
+      data: {
+        guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+        guestPhone: phone ?? conversation.guestPhone,
+        searchState: nextState,
+      },
+    });
+    await prisma.tatilAssistantMessage.create({
+      data: {
+        conversationId: conversation.id,
+        role: "assistant",
+        content: reply,
+        metadata: {
+          shareUrl,
+          whatsappSent,
+          villaCount: searchResults.length,
+          altOptions: decision,
+        },
+      },
+    });
+    await rememberReminder({
+      conversationId: conversation.id,
+      phone,
+      guestName: persistedGuestName(nextState.guestName, conversation.guestName),
+      searchState: nextState,
+      offeredCount: searchResults.length,
+      reply,
+    });
+    return {
+      conversationId: conversation.id,
+      reply,
+      shareUrl,
+      whatsappSent,
+      villas,
+    };
+  }
+
   let flowAdvance = processFlowStep(
     userText,
     searchState,
@@ -859,7 +1061,15 @@ export async function processAssistantMessage(
   setAssistantRegionCatalog([]);
 
   if (flowAdvance.handled) {
-    searchState = flowAdvance.state;
+    searchState = {
+      ...flowAdvance.state,
+      requestedVillaId:
+        flowAdvance.state.requestedVillaId ?? searchState.requestedVillaId,
+      requestedVillaName:
+        flowAdvance.state.requestedVillaName ?? searchState.requestedVillaName,
+      awaitingAltOptions:
+        flowAdvance.state.awaitingAltOptions ?? searchState.awaitingAltOptions,
+    };
 
     if (
       !flowAdvance.readyToSearch &&
@@ -902,7 +1112,9 @@ export async function processAssistantMessage(
       });
 
       reply =
-        channel === "web" && finalized.webReply ? finalized.webReply : finalized.reply;
+        channel === "web" && finalized.webReply
+          ? finalized.webReply
+          : finalized.reply;
       villas = channel === "web" ? finalized.villas : undefined;
       searchState = finalized.searchState;
       searchResults = finalized.searchResults;

@@ -12,6 +12,7 @@ import {
   processWhatsappCalendarWebhook,
   verifyWhatsappCalendarWebhookSecret,
 } from "@/lib/whatsapp-calendar-webhook";
+import { isAssistantManualForPhone } from "@/lib/tatil-assistant-manual";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,9 @@ export async function POST(request: Request) {
       );
       if (!isAssistantWhatsAppRecipient(phone)) {
         return NextResponse.json({ ok: true, skipped: "invalid-phone" });
+      }
+      if (await isAssistantManualForPhone(phone)) {
+        return NextResponse.json({ ok: true, skipped: "manual" });
       }
       if (!(await shouldAssistantReplyToWhatsappGuest(phone, inbound.text))) {
         return NextResponse.json({ ok: true, skipped: "guest-notice" });

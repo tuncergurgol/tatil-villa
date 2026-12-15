@@ -9,12 +9,19 @@ import {
   optionsFollowUpMessage,
   priceReadyMessage,
   seasonPriceReadyMessage,
+  seasonWatchStage,
   seasonWatchYear,
   REMINDER_DECLINE_REPLY,
   REMINDER_POSTPONE_REPLY,
   reminderAtHour,
   stayStillAhead,
 } from "@/lib/customer-reminder-rules";
+import {
+  parseVillaIdNote,
+  villaIdNote,
+  villaStayHasPrice,
+  villaYearHasPrice,
+} from "@/lib/tatil-assistant-villa-request";
 import { hasRecentPaymentInfo } from "@/lib/tatil-assistant-guest-notice";
 import { sendAssistantWhatsAppMessage } from "@/lib/tatil-assistant-whatsapp";
 import { buildFlowReply, resolveFlowStep } from "@/lib/tatil-assistant-flow";
@@ -62,7 +69,7 @@ function guestFields(input: {
     checkOut: input.searchState.checkOut ?? "",
     regionLabel: regionLabelOf(input.searchState),
     regionSlugs: input.searchState.regionSlugs ?? [],
-    villaLabel: "",
+    villaLabel: (input.searchState.requestedVillaName || "").trim(),
     lastMessageAt: new Date(),
   };
 }
@@ -109,22 +116,33 @@ export async function schedulePriceReminder(input: {
   phone?: string | null;
   guestName?: string | null;
   searchState: AssistantSearchState;
+  seasonYear?: string;
 }) {
   const phone = (input.phone || input.searchState.guestPhone || "").trim();
   if (!phone) return;
   const slugs = input.searchState.regionSlugs ?? [];
-  if (!slugs.length || !input.searchState.checkIn || !input.searchState.checkOut) return;
+  const villaId = (input.searchState.requestedVillaId || "").trim();
+  if (
+    (!slugs.length && !villaId) ||
+    !input.searchState.checkIn ||
+    !input.searchState.checkOut
+  ) {
+    return;
+  }
   await closeOpen(input.conversationId, "options", "price_wait");
   const fields = guestFields(input);
   const existing = await findOpen(input.conversationId, "price");
+  const year =
+    input.seasonYear ||
+    (/^\d{4}/.exec(input.searchState.checkIn || "")?.[0] ?? "");
   const data = {
     ...fields,
     kind: "price",
     status: "scheduled",
-    stage: "wait",
+    stage: year ? seasonWatchStage(year) : "wait",
     nextRunAt: null,
     closedReason: "",
-    note: "",
+    note: villaIdNote(villaId),
   };
   if (existing) {
     await prisma.customerReminder.update({ where: { id: existing.id }, data });
@@ -469,15 +487,20 @@ export async function runPriceWatches() {
   let sent = 0;
   for (const item of waiting) {
     const seasonYear = seasonWatchYear(item.stage);
-    if (!item.regionSlugs.length) continue;
+    const watchedVillaId = parseVillaIdNote(item.note);
+    if (!item.regionSlugs.length && !watchedVillaId) continue;
     if (!seasonYear && (!item.checkIn || !item.checkOut)) continue;
-    const ready = seasonYear
-      ? await regionYearHasPrice(item.regionSlugs, seasonYear)
-      : await quotedStayHasPrice({
-          regionSlugs: item.regionSlugs,
-          checkIn: item.checkIn,
-          checkOut: item.checkOut,
-        });
+    const ready = watchedVillaId
+      ? seasonYear
+        ? await villaYearHasPrice(watchedVillaId, seasonYear)
+        : await villaStayHasPrice(watchedVillaId, item.checkIn, item.checkOut)
+      : seasonYear
+        ? await regionYearHasPrice(item.regionSlugs, seasonYear)
+        : await quotedStayHasPrice({
+            regionSlugs: item.regionSlugs,
+            checkIn: item.checkIn,
+            checkOut: item.checkOut,
+          });
     if (!ready) continue;
     const conversation = await prisma.tatilAssistantConversation.findUnique({
       where: { id: item.conversationId },
@@ -568,5 +591,9 @@ export async function runPriceWatches() {
 }
 
 export function priceGapReply(reply: string) {
-  return reply.includes("henüz fiyat bilgisi");
+  return (
+    reply.includes("henüz fiyat bilgisi") ||
+    reply.includes("fiyatlar henüz belirlenmedi") ||
+    reply.includes("Fiyat Bilgisi geldiğinde")
+  );
 }

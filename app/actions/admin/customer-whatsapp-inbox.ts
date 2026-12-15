@@ -12,6 +12,11 @@ import type {
   CustomerWhatsappChatPage,
   CustomerWhatsappThread,
 } from "@/lib/customer-whatsapp-types";
+import {
+  ASSISTANT_STATUS_MANUAL,
+  findAssistantConversationForPhone,
+  setAssistantManualForPhone,
+} from "@/lib/tatil-assistant-manual";
 
 export async function loadCustomerWhatsappChats(
   offset = 0
@@ -56,10 +61,33 @@ export async function replyCustomerWhatsapp(
       return { error: "Bu numara kara listede. Mesaj gönderilmedi." };
     }
     await sendCustomerWhatsappReply(chatId, text);
+    // Personel yazınca YumYum bu sohbette susar.
+    if (phoneDigits) {
+      await setAssistantManualForPhone(phoneDigits, true);
+    }
     return { ok: true };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : "Mesaj gönderilemedi",
     };
   }
+}
+
+export async function getYumyumManualState(phoneDigits: string) {
+  await requireAdmin();
+  const conversation = await findAssistantConversationForPhone(phoneDigits);
+  return {
+    manual: conversation?.status === ASSISTANT_STATUS_MANUAL,
+    conversationId: conversation?.id ?? null,
+  };
+}
+
+export async function setYumyumManualMode(
+  phoneDigits: string,
+  manual: boolean
+): Promise<{ ok: true; manual: boolean } | { error: string }> {
+  await requireAdmin();
+  const result = await setAssistantManualForPhone(phoneDigits, manual);
+  if (!result.ok) return { error: result.error };
+  return { ok: true, manual };
 }

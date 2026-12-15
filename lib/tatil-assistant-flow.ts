@@ -1500,6 +1500,7 @@ export function extractPartyKind(text: string): "family" | "friends" | null {
   const folded = foldTr(text);
   if (/arkadas/.test(folded)) return "friends";
   if (/aile\s*degil/.test(folded)) return "friends";
+  if (/balay/.test(folded)) return "family";
   if (/(^|[^a-z])aile(?:ce|yle|miz|yiz)?(?=$|[^a-z])/.test(folded)) return "family";
   return null;
 }

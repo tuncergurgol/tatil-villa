@@ -13,10 +13,12 @@ import {
   Star,
 } from "lucide-react";
 import {
+  getYumyumManualState,
   loadCustomerInboxProfile,
   loadCustomerWhatsappChats,
   loadCustomerWhatsappThread,
   replyCustomerWhatsapp,
+  setYumyumManualMode,
 } from "@/app/actions/admin/customer-whatsapp-inbox";
 import {
   listStoredMetaInbox,
@@ -126,6 +128,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const [profile, setProfile] = useState<CustomerInboxProfile | null>(null);
+  const [yumyumManual, setYumyumManual] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -160,6 +163,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
     setSendError(null);
     setMessages([]);
     setProfile(null);
+    setYumyumManual(false);
     const chat = listedChats.find((item) => item.id === chatId);
     const meta = chat
       ? chatChannel(chat) !== "whatsapp"
@@ -169,18 +173,22 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
         chatId.startsWith("post:") ||
         chatId.startsWith("lead:");
     startTransition(async () => {
-      const [thread, nextProfile] = await Promise.all([
+      const [thread, nextProfile, manualState] = await Promise.all([
         meta ? loadMetaInboxThread(chatId) : loadCustomerWhatsappThread(chatId),
         loadCustomerInboxProfile({
           customerId: chat?.customerId,
           phoneDigits: chat?.phoneDigits,
           name: chat ? chatTitle(chat) : "",
         }),
+        !meta && chat?.phoneDigits
+          ? getYumyumManualState(chat.phoneDigits)
+          : Promise.resolve({ manual: false, conversationId: null }),
       ]);
       if (selectedIdRef.current !== chatId) return;
       setMessages(thread.messages);
       setThreadError(thread.error);
       setProfile(nextProfile);
+      setYumyumManual(manualState.manual);
       if (meta) {
         setMetaChats((current) =>
           current.map((item) =>
@@ -237,6 +245,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
         return;
       }
       setDraft("");
+      if (!meta) setYumyumManual(true);
       const thread = meta
         ? await loadMetaInboxThread(selected.id)
         : await loadCustomerWhatsappThread(selected.id);
@@ -470,7 +479,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d8f3dc] text-xs font-semibold text-emerald-800">
                   {initials(chatTitle(selected))}
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-gray-900">
                     {chatTitle(selected)}
                   </p>
@@ -492,7 +501,42 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
                     ) : null}
                   </p>
                 </div>
+                {selectedChannel === "whatsapp" && selected.phoneDigits ? (
+                  <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={() => {
+                      const phone = selected.phoneDigits;
+                      const next = !yumyumManual;
+                      startTransition(async () => {
+                        const result = await setYumyumManualMode(phone, next);
+                        if ("error" in result) {
+                          setSendError(result.error);
+                          return;
+                        }
+                        setYumyumManual(result.manual);
+                      });
+                    }}
+                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                      yumyumManual
+                        ? "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                        : "bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+                    }`}
+                    title={
+                      yumyumManual
+                        ? "YumYum şu an kapalı; personel yazıyor"
+                        : "YumYum otomatik cevap veriyor"
+                    }
+                  >
+                    {yumyumManual ? "YumYum kapalı" : "YumYum açık"}
+                  </button>
+                ) : null}
               </div>
+              {selectedChannel === "whatsapp" && yumyumManual ? (
+                <p className="border-b border-amber-100 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+                  Manuel mod: YumYum bu sohbete cevap vermiyor. WhatsApp’tan siz yazabilirsiniz.
+                </p>
+              ) : null}
               <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4">
                 {isPending && messages.length === 0 ? (
                   <div className="flex justify-center py-10 text-gray-400">

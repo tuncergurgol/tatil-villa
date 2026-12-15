@@ -123,6 +123,15 @@ export function assistantMissingPriceMessage(place: string) {
   return `${turkishLocative(place)} henüz fiyat bilgisi iletilmedi, Tesis sahibi ile iletişime geçip size bilgi vereceğim.`;
 }
 
+/** Villa adı verilmiş ama tarihte fiyat yoksa alternatif sorusu. */
+export function assistantMissingVillaPriceOfferMessage(villaName: string) {
+  const name = villaName.trim() || "Bu villa";
+  return `${name}'da fiyatlar henüz belirlenmedi. Farklı seçenekler sunmamı ister misiniz?`;
+}
+
+export const ASSISTANT_VILLA_PRICE_WATCH_CONFIRM =
+  "Fiyat Bilgisi geldiğinde size bilgi vereceğim efendim.";
+
 export const ASSISTANT_UPDATE_HINT_MESSAGE =
   "Tarih, kişi sayısı, bölge ya da bir özellik yazarsanız seçeneklere birlikte bakalım.";
 
