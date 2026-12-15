@@ -1,6 +1,7 @@
 /**
- * Her saat başı dört villa sitesini, yönetim panelini, Tatildeyiz Biz ve Havanna Global'i kontrol eder.
+ * Her saat başı dört villa sitesini, yönetim panelini ve Tatildeyiz Biz'i kontrol eder.
  * Son yanıt 200 değilse info@tatildeyiz.com.tr adresine tek bir uyarı maili gider.
+ * Not: Havanna Global (frontend geçici kapalı / 503) şimdilik listeden çıkarıldı.
  *
  * Çalıştır: npx tsx scripts/site-health-check.ts [--dry-run]
  */
@@ -58,12 +59,6 @@ function targets(): Target[] {
       host: "www.tatildeyizbiz.com",
       publicUrl: "https://www.tatildeyizbiz.com/",
       originUrl: "http://127.0.0.1:3010/",
-    },
-    {
-      name: "Havanna Global",
-      host: "havannaglobal.com",
-      publicUrl: "https://havannaglobal.com/",
-      originUrl: "http://127.0.0.1:3017/",
     }
   );
 
