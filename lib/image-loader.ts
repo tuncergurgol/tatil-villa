@@ -1,5 +1,3 @@
-"use client";
-
 import type { ImageLoaderProps } from "next/image";
 import { toPublicMediaUrl } from "@/lib/public-media-url";
 
