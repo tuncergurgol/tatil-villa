@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/db";
 import { processGalleryImageToWebp } from "@/lib/process-gallery-image";
+import { publishLocalUploadToR2 } from "@/lib/publish-local-upload.server";
 import {
   fetchTatildeyizGalleryUrls,
   sleep,
@@ -126,8 +127,12 @@ export async function importVillaGalleryFromTatildeyiz(
     const sourceBuffer = await downloadImage(sourceUrl);
     const webpBuffer = await processGalleryImageToWebp(sourceBuffer);
     await writeFile(outputPath, webpBuffer);
+    const publicUrl = `/uploads/villas/${villa.id}/${fileName}`;
+    await publishLocalUploadToR2(publicUrl, webpBuffer, "image/webp").catch((error) => {
+      console.error("[tatildeyiz-gallery] R2 yükleme", error);
+    });
 
-    localUrls.push(`/uploads/villas/${villa.id}/${fileName}`);
+    localUrls.push(publicUrl);
   }
 
   await prisma.villa.update({

@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
+import sharp from "sharp";
+import { publishLocalUploadToR2 } from "@/lib/publish-local-upload.server";
 
 /** Ücretsiz tatil/villa kapak görselleri (Unsplash, ticari kullanım uygun). */
 const BLOG_COVER_IMAGE_POOL = [
@@ -34,11 +36,20 @@ export async function downloadBlogCoverImage(slug: string): Promise<string> {
     if (!response.ok) return remoteUrl;
 
     const buffer = Buffer.from(await response.arrayBuffer());
+    const webp = await sharp(buffer, { failOn: "none" })
+      .rotate()
+      .resize({ width: 1400, height: 740, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 72 })
+      .toBuffer();
     const dir = path.join(process.cwd(), "public", "uploads", "blog-ai");
     await mkdir(dir, { recursive: true });
-    const filename = `${slug}-${Date.now()}.jpg`;
-    await writeFile(path.join(dir, filename), buffer);
-    return `/uploads/blog-ai/${filename}`;
+    const filename = `${slug}-${Date.now()}.webp`;
+    await writeFile(path.join(dir, filename), webp);
+    const publicUrl = `/uploads/blog-ai/${filename}`;
+    await publishLocalUploadToR2(publicUrl, webp, "image/webp").catch((error) => {
+      console.error("[blog-cover] R2 yükleme", error);
+    });
+    return publicUrl;
   } catch {
     return remoteUrl;
   }

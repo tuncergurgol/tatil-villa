@@ -126,6 +126,9 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Doğrudan dosya/R2 URL; `/_next/image` yeniden encode etmez.
+    loader: "custom",
+    loaderFile: "./lib/image-loader.ts",
     unoptimized: process.env.NODE_ENV === "development",
     minimumCacheTTL: 60 * 60 * 24 * 30,
     formats: ["image/webp"],

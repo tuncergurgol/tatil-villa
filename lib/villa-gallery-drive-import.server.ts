@@ -8,6 +8,7 @@ import {
 } from "@/lib/google-drive-gallery";
 import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { processGalleryImageToWebp } from "@/lib/process-gallery-image";
+import { publishLocalUploadToR2 } from "@/lib/publish-local-upload.server";
 import {
   buildSeoGalleryFileName,
   getNextGallerySequence,
@@ -222,8 +223,12 @@ export async function importDriveGalleryFileBatch(
         const webpBuffer = await processGalleryImageToWebp(source);
         const fileName = buildSeoGalleryFileName(villa.name, item.sequence);
         await writeFile(path.join(uploadDir, fileName), webpBuffer);
+        const publicUrl = `/uploads/villas/${villa.id}/${fileName}`;
+        await publishLocalUploadToR2(publicUrl, webpBuffer, "image/webp").catch((error) => {
+          console.error("[villa-gallery-drive] R2 yükleme", error);
+        });
         return {
-          url: `/uploads/villas/${villa.id}/${fileName}`,
+          url: publicUrl,
           archive: { fileName, buffer: webpBuffer },
         };
       } catch (error) {

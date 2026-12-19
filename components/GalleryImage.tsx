@@ -1,5 +1,6 @@
 import Image, { type ImageProps } from "next/image";
 import { encodeGalleryImageUrl } from "@/lib/encode-gallery-image-url";
+import { isPublicMediaCdnEnabled, toPublicMediaUrl } from "@/lib/public-media-url";
 
 type GalleryImageProps = Omit<ImageProps, "src"> & {
   src: string;
@@ -19,13 +20,20 @@ function resolveGallerySrc(
   width: ImageProps["width"],
   priority: boolean
 ) {
-  if (!src.startsWith("/uploads/")) return src;
+  if (!src.startsWith("/uploads/")) return toPublicMediaUrl(src);
   const clean = src.split("?")[0] ?? src;
   const cardWidth = cardImageWidth(width);
-  if (skipOptimizer && !priority && cardWidth && !clean.endsWith(".svg")) {
+  // R2 açıksa kart küçültmesini origin Node'da yapma; hazır WebP CDN'den gider.
+  if (
+    skipOptimizer &&
+    !priority &&
+    cardWidth &&
+    !clean.endsWith(".svg") &&
+    !isPublicMediaCdnEnabled()
+  ) {
     return `/api/media-card?src=${encodeURIComponent(clean)}&w=${cardWidth}`;
   }
-  if (skipOptimizer) return encodeGalleryImageUrl(src);
+  if (skipOptimizer) return toPublicMediaUrl(encodeGalleryImageUrl(src));
   try {
     return decodeURI(clean);
   } catch {

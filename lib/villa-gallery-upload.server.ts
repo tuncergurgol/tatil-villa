@@ -4,6 +4,7 @@ import path from "path";
 import { prisma } from "@/lib/db";
 import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { processGalleryImageToWebp } from "@/lib/process-gallery-image";
+import { publishLocalUploadToR2 } from "@/lib/publish-local-upload.server";
 import {
   buildSeoGalleryFileName,
   getNextGallerySequence,
@@ -153,8 +154,12 @@ export async function uploadVillaGalleryFiles(
         const outputPath = path.join(uploadDir, fileName);
         const webpBuffer = await processGalleryImageToWebp(buffer);
         await writeFile(outputPath, webpBuffer);
+        const publicUrl = `/uploads/villas/${villaId}/${fileName}`;
+        await publishLocalUploadToR2(publicUrl, webpBuffer, "image/webp").catch((error) => {
+          console.error("[villa-gallery] R2 yükleme", error);
+        });
         return {
-          url: `/uploads/villas/${villaId}/${fileName}`,
+          url: publicUrl,
           archive: { fileName, buffer: webpBuffer },
         };
       }
