@@ -16,6 +16,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     "/onay",
     "/uye",
     "/uye/",
+    "/*?*_rsc=",
   ];
 
   return {
@@ -66,6 +67,11 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           "DeepSeekBot",
           "meta-externalfetcher",
           "TikTokSpider",
+          "PetalBot",
+          "SemrushBot",
+          "AhrefsBot",
+          "DotBot",
+          "MJ12bot",
         ],
         allow: [
           "/",

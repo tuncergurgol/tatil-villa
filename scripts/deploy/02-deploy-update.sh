@@ -277,6 +277,12 @@ if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
 else
   pm2 start npm --name "$PM2_NAME" -- start
 fi
+WORKER_NAME="${WORKER_NAME:-tatil-villa-worker}"
+if pm2 describe "$WORKER_NAME" >/dev/null 2>&1; then
+  PORT=3002 pm2 restart "$WORKER_NAME" --update-env
+else
+  PORT=3002 pm2 start npm --name "$WORKER_NAME" -- start
+fi
 pm2 save
 rm -rf .next-prev
 

@@ -6,7 +6,7 @@ set -euo pipefail
 
 APP_DIR="/var/www/tatil-villa"
 ENV_FILE="$APP_DIR/.env"
-BASE_URL="http://127.0.0.1:3000"
+BASE_URL="http://127.0.0.1:3002"
 LOG_DIR="/var/log/tatil-villa-cron"
 BACKUP_SCRIPT="${APP_DIR}/scripts/deploy/backup-to-gdrive.sh"
 
@@ -95,6 +95,9 @@ rm -f "$CRON_FILE"
 echo "==> PM2 env yenileme"
 cd "$APP_DIR"
 pm2 restart tatil-villa --update-env >/dev/null
+if pm2 describe tatil-villa-worker >/dev/null 2>&1; then
+  PORT=3002 pm2 restart tatil-villa-worker --update-env >/dev/null
+fi
 
 echo "==> Cron test (calendar-price-transfer)"
 HTTP_CODE="$(curl -s -o /tmp/tatil-cron-test.json -w '%{http_code}' -m 120 -H "x-cron-secret: ${CRON_SECRET}" "${BASE_URL}/api/cron/calendar-price-transfer" || echo 000)"
