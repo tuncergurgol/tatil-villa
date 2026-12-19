@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { toPublicMediaUrl } from "@/lib/public-media-url";
+import { getRequestHostname } from "@/lib/public-site-profile";
+import { canonicalOriginFromDomain } from "@/lib/search-discovery";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,10 @@ export async function GET(request: Request) {
     if (isPrivateUpload(src.split("?")[0] ?? src)) {
       return new NextResponse("Not found", { status: 404 });
     }
-    return NextResponse.redirect(new URL(toPublicMediaUrl(src), request.url), 302);
+    const origin = canonicalOriginFromDomain(
+      (await getRequestHostname()) || "www.tatildeyiz.com.tr"
+    );
+    return NextResponse.redirect(new URL(toPublicMediaUrl(src), origin), 302);
   }
 
   try {
