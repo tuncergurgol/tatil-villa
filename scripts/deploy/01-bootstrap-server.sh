@@ -65,11 +65,12 @@ echo "==> Uygulama dizini"
 mkdir -p "$APP_DIR"
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 
-echo "==> UFW (22, 80, 443)"
+echo "==> UFW (SSH yalnizca izinli IP, 80, 443)"
 ufw --force reset
 ufw default deny incoming
 ufw default allow outgoing
-ufw allow OpenSSH
+ufw allow from 81.8.43.189 to any port 22 proto tcp comment 'SSH allow'
+ufw allow from 46.1.55.73 to any port 22 proto tcp comment 'SSH allow'
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable
