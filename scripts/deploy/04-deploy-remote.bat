@@ -28,8 +28,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo ==> Sunucuya deploy basliyor...
-ssh -i "%USERPROFILE%\.ssh\tatildeyiz_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new root@185.184.210.96 "cd /var/www/tatil-villa && bash scripts/deploy/02-deploy-update.sh"
+set TARGET=root@185.184.210.96
+ssh -i "%USERPROFILE%\.ssh\tatildeyiz_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=8 %TARGET% "true" >nul 2>&1
+if errorlevel 1 (
+  echo ==> 185.184.210.96 erisilemedi, Tailscale ^(tatildeyiz-app^) deneniyor
+  set TARGET=root@tatildeyiz-app
+)
+
+echo ==> Sunucuya deploy basliyor: %TARGET%
+ssh -i "%USERPROFILE%\.ssh\tatildeyiz_deploy" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new %TARGET% "cd /var/www/tatil-villa && bash scripts/deploy/02-deploy-update.sh"
 set ERR=%ERRORLEVEL%
 echo.
 if "%ERR%"=="0" (

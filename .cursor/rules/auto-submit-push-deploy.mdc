@@ -18,6 +18,10 @@ ssh -i "$USERPROFILE/.ssh/tatildeyiz_deploy" -o IdentitiesOnly=yes root@185.184.
   "cd /var/www/tatil-villa && bash scripts/deploy/02-deploy-update.sh"
 ```
 
+Public port 22 yalnızca izinli IP'lere (`81.8.43.189`, `46.1.55.73`) açıktır. Bağlantı zaman aşımına düşerse (ör. mobil veri) aynı komutu Tailscale SSH ile çalıştır: hedef `root@tatildeyiz-app` (Tailscale IP `100.90.70.90`). Tailscale SSH tarayıcı onayı (check modu, 12 saatte bir) isterse çıkan login bağlantısını kullanıcıya ver. Yerel script: `scripts/deploy/03-deploy-remote.ps1` bu yedeği otomatik yapar.
+
+Sunucuda SSH parola girişi kapalıdır; `root` yalnızca anahtar veya Tailscale SSH ile girer.
+
 ## Onay
 
 - Deploy / SSH / bundle / push için kullanıcıdan **ek onay isteme**.
