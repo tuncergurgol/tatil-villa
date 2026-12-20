@@ -34,7 +34,7 @@ if ($LASTEXITCODE -eq 0) {
   $Target = "${User}@${TailscaleHost}"
 }
 
-Write-Host "==> Deploy: $Target:$RemoteApp (BRANCH=$Branch)"
+Write-Host "==> Deploy: ${Target}:$RemoteApp (BRANCH=$Branch)"
 & ssh @sshArgs $Target "cd $RemoteApp && BRANCH='$Branch' bash scripts/deploy/02-deploy-update.sh"
 if ($LASTEXITCODE -ne 0) {
   throw "Deploy basarisiz (exit=$LASTEXITCODE)"
