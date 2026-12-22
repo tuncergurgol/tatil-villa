@@ -9,8 +9,10 @@ import {
 } from "@/lib/phone-utils";
 import { getCompanySettings } from "@/lib/queries/company-settings";
 import { getNotificationWahaConfig } from "@/lib/queries/tatil-assistant";
+import { setAssistantManualForPhone } from "@/lib/tatil-assistant-manual";
 import {
   getWahaConnectionState,
+  isWahaLidResolutionError,
   normalizePhoneNumberForWaha,
   resolveWahaOutboundChatId,
   sendWahaTextMessage,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/waha-client";
 import {
   CUSTOMER_WHATSAPP_LINE_LABEL,
+  validateCustomerWhatsappMessageBody,
   type CustomerWhatsappChat,
   type CustomerWhatsappChatPage,
   type CustomerWhatsappMessage,
@@ -338,9 +341,7 @@ export async function listCustomerWhatsappMessages(
 
 export async function sendCustomerWhatsappReply(chatId: string, text: string) {
   const id = assertDirectCustomerChatId(chatId);
-  const body = text.replace(/\u00a0/g, " ").trim();
-  if (!body) throw new Error("Mesaj boş olamaz");
-  if (body.length > 4000) throw new Error("Mesaj 4000 karakterden uzun olamaz");
+  const body = validateCustomerWhatsappMessageBody(text);
 
   const config = await customerWahaConfig();
   await sendWahaTextMessage(
@@ -352,7 +353,10 @@ export async function sendCustomerWhatsappReply(chatId: string, text: string) {
   );
 }
 
-export async function startCustomerWhatsappByPhone(phoneRaw: string): Promise<{
+export async function startCustomerWhatsappByPhone(
+  phoneRaw: string,
+  text?: string
+): Promise<{
   chat: CustomerWhatsappChat;
   messages: CustomerWhatsappMessage[];
 }> {
@@ -366,7 +370,12 @@ export async function startCustomerWhatsappByPhone(phoneRaw: string): Promise<{
     throw new Error("Bu numara kara listede. Mesaj başlatılamadı.");
   }
 
+  const body = text?.trim()
+    ? validateCustomerWhatsappMessageBody(text)
+    : "";
+
   const config = await customerWahaConfig();
+  const phoneDigits = normalizeTurkishPhoneDigits(stored || phoneRaw);
   const resolved = await resolveWahaOutboundChatId(
     config.baseUrl,
     config.apiKey,
@@ -377,7 +386,40 @@ export async function startCustomerWhatsappByPhone(phoneRaw: string): Promise<{
     throw new Error(resolved.error);
   }
 
-  const chatId = assertDirectCustomerChatId(resolved.chatId);
+  let chatId = assertDirectCustomerChatId(resolved.chatId);
+
+  if (body) {
+    try {
+      await sendWahaTextMessage(
+        config.baseUrl,
+        config.apiKey,
+        config.sessionName,
+        chatId,
+        body
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isWahaLidResolutionError(message)) throw error;
+      const retry = await resolveWahaOutboundChatId(
+        config.baseUrl,
+        config.apiKey,
+        config.sessionName,
+        wahaDigits
+      );
+      if (!retry.ok) throw new Error(retry.error);
+      chatId = assertDirectCustomerChatId(retry.chatId);
+      await sendWahaTextMessage(
+        config.baseUrl,
+        config.apiKey,
+        config.sessionName,
+        chatId,
+        body
+      );
+    }
+    if (phoneDigits.length >= 10) {
+      await setAssistantManualForPhone(phoneDigits, true);
+    }
+  }
   let messages: CustomerWhatsappMessage[] = [];
   try {
     messages = await listCustomerWhatsappMessages(chatId);
@@ -385,7 +427,22 @@ export async function startCustomerWhatsappByPhone(phoneRaw: string): Promise<{
     messages = [];
   }
 
-  const phoneDigits = normalizeTurkishPhoneDigits(stored || phoneRaw);
+  if (
+    body &&
+    !messages.some((message) => message.fromMe && message.text === body)
+  ) {
+    messages = [
+      ...messages,
+      {
+        id: `local:${Date.now()}`,
+        text: body,
+        fromMe: true,
+        timestamp: Math.floor(Date.now() / 1000),
+        media: false,
+      },
+    ];
+  }
+
   const customer =
     phoneDigits.length >= 10 ? await findCustomerByPhone(phoneDigits) : null;
   const last = messages[messages.length - 1];

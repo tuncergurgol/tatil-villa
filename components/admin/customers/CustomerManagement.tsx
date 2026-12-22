@@ -177,8 +177,8 @@ export default function CustomerManagement({
   const [staysCustomer, setStaysCustomer] = useState<CustomerListItem | null>(
     null
   );
-  const [whatsappCustomer, setWhatsappCustomer] =
-    useState<CustomerListItem | null>(null);
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingCustomerId, setDeletingCustomerId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
@@ -385,6 +385,18 @@ export default function CustomerManagement({
             >
               <FileSpreadsheet className="h-4 w-4" />
               {isExporting ? "Hazırlanıyor..." : "Excel"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setWhatsappPhone("");
+                setWhatsappOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+            >
+              <MessageCirclePlus className="h-4 w-4" />
+              Yeni Mesaj
             </button>
 
             <button
@@ -662,7 +674,10 @@ export default function CustomerManagement({
                 <div className="flex items-center justify-end gap-1">
                   <button
                     type="button"
-                    onClick={() => setWhatsappCustomer(customer)}
+                    onClick={() => {
+                      setWhatsappPhone(customer.phone ?? "");
+                      setWhatsappOpen(true);
+                    }}
                     className="rounded-full border border-emerald-200 p-2 text-emerald-700 hover:bg-emerald-50"
                     aria-label="Yeni Mesaj"
                     title="Yeni Mesaj"
@@ -736,9 +751,12 @@ export default function CustomerManagement({
         />
       ) : null}
       <NewWhatsappMessageModal
-        open={Boolean(whatsappCustomer)}
-        initialPhone={whatsappCustomer?.phone ?? ""}
-        onClose={() => setWhatsappCustomer(null)}
+        open={whatsappOpen}
+        initialPhone={whatsappPhone}
+        onClose={() => {
+          setWhatsappOpen(false);
+          setWhatsappPhone("");
+        }}
       />
     </div>
   );

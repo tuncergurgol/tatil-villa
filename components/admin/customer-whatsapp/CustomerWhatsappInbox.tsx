@@ -144,6 +144,7 @@ export default function CustomerWhatsappInbox({
   const [isPending, startTransition] = useTransition();
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const selectedIdRef = useRef<string | null>(null);
   const startedPhoneRef = useRef<string | null>(null);
   const liveChannel = CHANNELS.find((item) => item.id === channel)?.live ?? false;
@@ -254,7 +255,7 @@ export default function CustomerWhatsappInbox({
       setThreadError(null);
       setSendError(null);
       setProfile(null);
-      setYumyumManual(false);
+      setYumyumManual(threadMessages.some((item) => item.fromMe));
       startTransition(async () => {
         const [nextProfile, manualState] = await Promise.all([
           loadCustomerInboxProfile({
@@ -321,6 +322,10 @@ export default function CustomerWhatsappInbox({
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
+    if (selectedId) {
+      const timer = window.setTimeout(() => composerRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
+    }
   }, [selectedId]);
 
   useEffect(() => {
@@ -670,6 +675,7 @@ export default function CustomerWhatsappInbox({
                 ) : null}
                 <div className="flex items-end gap-2">
                   <textarea
+                    ref={composerRef}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {

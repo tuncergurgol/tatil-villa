@@ -86,14 +86,15 @@ export async function getYumyumManualState(phoneDigits: string) {
 }
 
 export async function startCustomerWhatsappChat(
-  phone: string
+  phone: string,
+  text?: string
 ): Promise<
   | { ok: true; chat: CustomerWhatsappChat; messages: CustomerWhatsappMessage[] }
   | { error: string }
 > {
   await requireAdmin();
   try {
-    const started = await startCustomerWhatsappByPhone(phone);
+    const started = await startCustomerWhatsappByPhone(phone, text);
     return { ok: true, ...started };
   } catch (error) {
     return {

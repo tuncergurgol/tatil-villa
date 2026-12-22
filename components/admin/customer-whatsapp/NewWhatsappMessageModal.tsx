@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MessageCirclePlus, X } from "lucide-react";
 import { startCustomerWhatsappChat } from "@/app/actions/admin/customer-whatsapp-inbox";
@@ -8,7 +8,9 @@ import TurkishPhoneField, {
   normalizeTurkishPhoneFieldValue,
 } from "@/components/admin/ui/TurkishPhoneField";
 import {
+  CUSTOMER_WHATSAPP_MESSAGE_MAX,
   customerWhatsappInboxUrl,
+  normalizeCustomerWhatsappMessageBody,
   type CustomerWhatsappChat,
   type CustomerWhatsappMessage,
 } from "@/lib/customer-whatsapp-types";
@@ -31,14 +33,21 @@ export default function NewWhatsappMessageModal({
   onStarted,
 }: Props) {
   const router = useRouter();
+  const messageRef = useRef<HTMLTextAreaElement>(null);
   const [phone, setPhone] = useState(initialPhone);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (!open) return;
     setPhone(initialPhone);
+    setMessage("");
     setError(null);
+    const timer = window.setTimeout(() => {
+      messageRef.current?.focus();
+    }, 40);
+    return () => window.clearTimeout(timer);
   }, [open, initialPhone]);
 
   if (!open) return null;
@@ -49,9 +58,18 @@ export default function NewWhatsappMessageModal({
       setError("Telefon numarası yazın");
       return;
     }
+    const body = normalizeCustomerWhatsappMessageBody(message);
+    if (!body) {
+      setError("Göndermek için bir mesaj yazın");
+      return;
+    }
+    if (body.length > CUSTOMER_WHATSAPP_MESSAGE_MAX) {
+      setError("Mesaj 4000 karakterden uzun olamaz");
+      return;
+    }
     setError(null);
     startTransition(async () => {
-      const result = await startCustomerWhatsappChat(normalized);
+      const result = await startCustomerWhatsappChat(normalized, body);
       if ("error" in result) {
         setError(result.error);
         return;
@@ -61,6 +79,7 @@ export default function NewWhatsappMessageModal({
         onClose();
         return;
       }
+      onClose();
       router.push(customerWhatsappInboxUrl(normalized));
     });
   }
@@ -83,10 +102,16 @@ export default function NewWhatsappMessageModal({
           </button>
         </div>
 
-        <div className="space-y-4 px-5 py-4">
+        <form
+          className="space-y-4 px-5 py-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleStart();
+          }}
+        >
           <p className="text-sm text-gray-600">
-            Müşteri WhatsApp hattından yeni bir yazışma başlatmak için telefon
-            numarasını yazın.
+            Müşteri WhatsApp hattından mesaj göndermek için telefon numarasını
+            ve metni yazın. Gönderince gelen kutusunda yazışma açılır.
           </p>
           <TurkishPhoneField
             label="Telefon Numarası"
@@ -95,35 +120,48 @@ export default function NewWhatsappMessageModal({
             focusPalette="teal"
             required
           />
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium text-gray-700">
+              Mesaj
+            </span>
+            <textarea
+              ref={messageRef}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              rows={5}
+              required
+              placeholder="Müşteriye gönderilecek mesajı yazın..."
+              className="w-full resize-y rounded-xl border border-gray-200 bg-[#f5f7fa] px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:bg-white"
+            />
+          </label>
           {error ? (
             <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
               {error}
             </p>
           ) : null}
-        </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-5 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-          >
-            Vazgeç
-          </button>
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleStart}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            {isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <MessageCirclePlus className="h-4 w-4" />
-            )}
-            Sohbeti Aç
-          </button>
-        </div>
+          <div className="flex items-center justify-end gap-2 border-t border-gray-100 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <MessageCirclePlus className="h-4 w-4" />
+              )}
+              Gönder
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
