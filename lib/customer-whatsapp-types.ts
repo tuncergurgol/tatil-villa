@@ -1,4 +1,13 @@
 export const CUSTOMER_WHATSAPP_LINE_LABEL = "0252 618 01 08";
+export const CUSTOMER_WHATSAPP_INBOX_PATH = "/admin/musteri-yonetimi/whatsapp";
+
+export function customerWhatsappInboxUrl(phone: string) {
+  const params = new URLSearchParams();
+  const trimmed = phone.trim();
+  if (trimmed) params.set("phone", trimmed);
+  const query = params.toString();
+  return query ? `${CUSTOMER_WHATSAPP_INBOX_PATH}?${query}` : CUSTOMER_WHATSAPP_INBOX_PATH;
+}
 
 export type InboxChannel =
   | "whatsapp"

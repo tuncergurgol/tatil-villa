@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ArrowLeft,
   Loader2,
   MessageCircle,
+  MessageCirclePlus,
   MessagesSquare,
   RefreshCw,
   Search,
@@ -19,7 +21,9 @@ import {
   loadCustomerWhatsappThread,
   replyCustomerWhatsapp,
   setYumyumManualMode,
+  startCustomerWhatsappChat,
 } from "@/app/actions/admin/customer-whatsapp-inbox";
+import NewWhatsappMessageModal from "@/components/admin/customer-whatsapp/NewWhatsappMessageModal";
 import {
   listStoredMetaInbox,
   loadMetaInbox,
@@ -28,11 +32,12 @@ import {
 } from "@/app/actions/admin/meta-inbox";
 import type { CustomerInboxProfile } from "@/lib/customer-inbox-profile";
 import { formatTurkishPhoneDisplay } from "@/lib/phone-utils";
-import type {
-  CustomerWhatsappChat,
-  CustomerWhatsappChatPage,
-  CustomerWhatsappMessage,
-  InboxChannel,
+import {
+  CUSTOMER_WHATSAPP_INBOX_PATH,
+  type CustomerWhatsappChat,
+  type CustomerWhatsappChatPage,
+  type CustomerWhatsappMessage,
+  type InboxChannel,
 } from "@/lib/customer-whatsapp-types";
 
 type ChannelId =
@@ -70,6 +75,7 @@ function chatChannel(chat: CustomerWhatsappChat): InboxChannel {
 type Props = {
   initial: CustomerWhatsappChatPage;
   initialMeta?: CustomerWhatsappChat[];
+  initialPhone?: string;
 };
 
 function formatWhen(timestamp: number, withDate = false) {
@@ -113,8 +119,14 @@ function mergeChats(
   return [...map.values()].sort((left, right) => right.timestamp - left.timestamp);
 }
 
-export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Props) {
+export default function CustomerWhatsappInbox({
+  initial,
+  initialMeta = [],
+  initialPhone = "",
+}: Props) {
+  const router = useRouter();
   const [channel, setChannel] = useState<ChannelId>("whatsapp");
+  const [newMessageOpen, setNewMessageOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [waChats, setWaChats] = useState(initial.chats);
   const [metaChats, setMetaChats] = useState(initialMeta);
@@ -133,6 +145,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<string | null>(null);
+  const startedPhoneRef = useRef<string | null>(null);
   const liveChannel = CHANNELS.find((item) => item.id === channel)?.live ?? false;
   const activeChannel = CHANNELS.find((item) => item.id === channel) ?? CHANNELS[3];
   const listedChats = useMemo(() => {
@@ -156,7 +169,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
     });
   }, [listedChats, query, unreadOnly]);
 
-  function openChat(chatId: string) {
+  function openChat(chatId: string, hint?: CustomerWhatsappChat) {
     selectedIdRef.current = chatId;
     setSelectedId(chatId);
     setThreadError(null);
@@ -164,7 +177,7 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
     setMessages([]);
     setProfile(null);
     setYumyumManual(false);
-    const chat = listedChats.find((item) => item.id === chatId);
+    const chat = hint ?? listedChats.find((item) => item.id === chatId);
     const meta = chat
       ? chatChannel(chat) !== "whatsapp"
       : chatId.startsWith("messenger:") ||
@@ -228,6 +241,51 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
     });
   }
 
+  function applyStartedChat(
+    chat: CustomerWhatsappChat,
+    threadMessages?: CustomerWhatsappMessage[]
+  ) {
+    setChannel("whatsapp");
+    setWaChats((current) => mergeChats(current, [chat]));
+    if (threadMessages) {
+      selectedIdRef.current = chat.id;
+      setSelectedId(chat.id);
+      setMessages(threadMessages);
+      setThreadError(null);
+      setSendError(null);
+      setProfile(null);
+      setYumyumManual(false);
+      startTransition(async () => {
+        const [nextProfile, manualState] = await Promise.all([
+          loadCustomerInboxProfile({
+            customerId: chat.customerId,
+            phoneDigits: chat.phoneDigits,
+            name: chatTitle(chat),
+          }),
+          chat.phoneDigits
+            ? getYumyumManualState(chat.phoneDigits)
+            : Promise.resolve({ manual: false, conversationId: null }),
+        ]);
+        if (selectedIdRef.current !== chat.id) return;
+        setProfile(nextProfile);
+        setYumyumManual(manualState.manual);
+      });
+      return;
+    }
+    openChat(chat.id, chat);
+  }
+
+  async function startFromPhone(phone: string) {
+    const result = await startCustomerWhatsappChat(phone);
+    if ("error" in result) {
+      setSendError(result.error);
+      setListError(result.error);
+      return;
+    }
+    setListError(null);
+    applyStartedChat(result.chat, result.messages);
+  }
+
   function sendReply() {
     if (!selected || sending || selectedChannel === "facebook-lead") return;
     const text = draft.trim();
@@ -275,6 +333,17 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
   }, []);
 
   useEffect(() => {
+    const phone = initialPhone.trim();
+    if (!phone || startedPhoneRef.current === phone) return;
+    startedPhoneRef.current = phone;
+    startTransition(async () => {
+      await startFromPhone(phone);
+      router.replace(CUSTOMER_WHATSAPP_INBOX_PATH);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPhone]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       void (async () => {
         const page = await loadCustomerWhatsappChats(0);
@@ -313,14 +382,24 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
             {initial.connectedName ? ` · ${initial.connectedName}` : ""}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => refreshList(false)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-        >
-          <RefreshCw className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`} />
-          Yenile
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNewMessageOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            <MessageCirclePlus className="h-4 w-4" />
+            Yeni Mesaj
+          </button>
+          <button
+            type="button"
+            onClick={() => refreshList(false)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`} />
+            Yenile
+          </button>
+        </div>
       </div>
 
       <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#e6ebf2] px-3">
@@ -657,6 +736,14 @@ export default function CustomerWhatsappInbox({ initial, initialMeta = [] }: Pro
           ) : null}
         </aside>
       </div>
+
+      <NewWhatsappMessageModal
+        open={newMessageOpen}
+        onClose={() => setNewMessageOpen(false)}
+        onStarted={({ chat, messages: threadMessages }) => {
+          applyStartedChat(chat, threadMessages);
+        }}
+      />
     </div>
   );
 }

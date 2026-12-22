@@ -2,7 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useSession } from "next-auth/react";
-import { Baby, Loader2, PawPrint, Share2, User, Users, X } from "lucide-react";
+import {
+  Baby,
+  Loader2,
+  MessageCirclePlus,
+  PawPrint,
+  Share2,
+  User,
+  Users,
+  X,
+} from "lucide-react";
 import type { BookingStatus } from "@prisma/client";
 import { BookingStatus as BookingStatusEnum, UserRole } from "@prisma/client";
 import { StayStatus, STAY_STATUS_OPTIONS } from "@/lib/stay-status";
@@ -95,6 +104,7 @@ import TcKimlikInput from "@/components/shared/TcKimlikInput";
 import TurkishPhoneField, {
   normalizeTurkishPhoneFieldValue,
 } from "@/components/admin/ui/TurkishPhoneField";
+import NewWhatsappMessageModal from "@/components/admin/customer-whatsapp/NewWhatsappMessageModal";
 import {
   isTcKimlikAcceptable,
   validateOptionalTcKimlikFields,
@@ -315,6 +325,7 @@ export default function BookingDetailModal({
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
+  const [whatsappMessageOpen, setWhatsappMessageOpen] = useState(false);
   const [details, setDetails] = useState<BookingDetails>({});
   const [returningGuest, setReturningGuest] =
     useState<ReturningGuestPreview | null>(null);
@@ -1791,13 +1802,25 @@ export default function BookingDetailModal({
                   />
                 </FormRow>
                 <FormRow label="Müşteri Telefon">
-                  <TurkishPhoneField
-                    value={guestPhone}
-                    onChange={setGuestPhone}
-                    focusPalette="indigo"
-                    hideLabel
-                    compact
-                  />
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                    <TurkishPhoneField
+                      value={guestPhone}
+                      onChange={setGuestPhone}
+                      focusPalette="indigo"
+                      hideLabel
+                      compact
+                      className="min-w-0 flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setWhatsappMessageOpen(true)}
+                      disabled={!guestPhone.trim()}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <MessageCirclePlus className="h-4 w-4" />
+                      Yeni Mesaj
+                    </button>
+                  </div>
                 </FormRow>
                 <FormRow label="Müşteri Mail">
                   <input
@@ -2469,6 +2492,12 @@ export default function BookingDetailModal({
         canOverride={isAdminUser}
         onConfirm={() => submitBookingDetail(true)}
         onClose={() => setPricingOverrideChanges([])}
+      />
+
+      <NewWhatsappMessageModal
+        open={whatsappMessageOpen}
+        initialPhone={guestPhone}
+        onClose={() => setWhatsappMessageOpen(false)}
       />
     </div>
   );

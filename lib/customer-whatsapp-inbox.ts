@@ -1,11 +1,18 @@
-import { registerInboxPeople } from "@/lib/customer-crm";
+import { findCustomerByPhone, registerInboxPeople } from "@/lib/customer-crm";
+import { isBlacklistedContact } from "@/lib/customer-blacklist";
 import { prisma } from "@/lib/db";
 import { resolveAssistantInboundPhone } from "@/lib/tatil-assistant-whatsapp";
-import { normalizeTurkishPhoneDigits } from "@/lib/phone-utils";
+import {
+  formatTurkishPhoneDisplay,
+  normalizeStoredTurkishPhone,
+  normalizeTurkishPhoneDigits,
+} from "@/lib/phone-utils";
 import { getCompanySettings } from "@/lib/queries/company-settings";
 import { getNotificationWahaConfig } from "@/lib/queries/tatil-assistant";
 import {
   getWahaConnectionState,
+  normalizePhoneNumberForWaha,
+  resolveWahaOutboundChatId,
   sendWahaTextMessage,
   serializeWahaChatId,
   wahaRequest,
@@ -343,4 +350,70 @@ export async function sendCustomerWhatsappReply(chatId: string, text: string) {
     id,
     body
   );
+}
+
+export async function startCustomerWhatsappByPhone(phoneRaw: string): Promise<{
+  chat: CustomerWhatsappChat;
+  messages: CustomerWhatsappMessage[];
+}> {
+  const stored = normalizeStoredTurkishPhone(phoneRaw);
+  const wahaDigits = normalizePhoneNumberForWaha(stored || phoneRaw);
+  if (!wahaDigits || wahaDigits.length < 10) {
+    throw new Error("Geçerli bir telefon numarası yazın");
+  }
+
+  if (await isBlacklistedContact({ phone: stored || phoneRaw })) {
+    throw new Error("Bu numara kara listede. Mesaj başlatılamadı.");
+  }
+
+  const config = await customerWahaConfig();
+  const resolved = await resolveWahaOutboundChatId(
+    config.baseUrl,
+    config.apiKey,
+    config.sessionName,
+    wahaDigits
+  );
+  if (!resolved.ok) {
+    throw new Error(resolved.error);
+  }
+
+  const chatId = assertDirectCustomerChatId(resolved.chatId);
+  let messages: CustomerWhatsappMessage[] = [];
+  try {
+    messages = await listCustomerWhatsappMessages(chatId);
+  } catch {
+    messages = [];
+  }
+
+  const phoneDigits = normalizeTurkishPhoneDigits(stored || phoneRaw);
+  const customer =
+    phoneDigits.length >= 10 ? await findCustomerByPhone(phoneDigits) : null;
+  const last = messages[messages.length - 1];
+  const title =
+    customer?.fullName ||
+    (phoneDigits.length === 10
+      ? formatTurkishPhoneDisplay(phoneDigits)
+      : stored || wahaDigits);
+
+  const chat: CustomerWhatsappChat = {
+    id: chatId,
+    channel: "whatsapp",
+    title,
+    phoneDigits,
+    preview: last?.text ?? "",
+    fromMe: last?.fromMe ?? false,
+    timestamp: last?.timestamp || Math.floor(Date.now() / 1000),
+    unreadCount: 0,
+    customerId: customer?.id ?? null,
+    customerName: customer?.fullName ?? null,
+  };
+
+  await registerInboxPeople({
+    channel: "whatsapp",
+    title: chat.title,
+    phone: chat.phoneDigits || stored,
+    firstContactAt: new Date(),
+  });
+
+  return { chat, messages };
 }

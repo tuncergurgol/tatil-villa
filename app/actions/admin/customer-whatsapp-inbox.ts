@@ -6,10 +6,13 @@ import {
   listCustomerWhatsappChats,
   listCustomerWhatsappMessages,
   sendCustomerWhatsappReply,
+  startCustomerWhatsappByPhone,
 } from "@/lib/customer-whatsapp-inbox";
 import { getCustomerInboxProfile } from "@/lib/customer-inbox-profile";
 import type {
+  CustomerWhatsappChat,
   CustomerWhatsappChatPage,
+  CustomerWhatsappMessage,
   CustomerWhatsappThread,
 } from "@/lib/customer-whatsapp-types";
 import {
@@ -80,6 +83,23 @@ export async function getYumyumManualState(phoneDigits: string) {
     manual: conversation?.status === ASSISTANT_STATUS_MANUAL,
     conversationId: conversation?.id ?? null,
   };
+}
+
+export async function startCustomerWhatsappChat(
+  phone: string
+): Promise<
+  | { ok: true; chat: CustomerWhatsappChat; messages: CustomerWhatsappMessage[] }
+  | { error: string }
+> {
+  await requireAdmin();
+  try {
+    const started = await startCustomerWhatsappByPhone(phone);
+    return { ok: true, ...started };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Sohbet başlatılamadı",
+    };
+  }
 }
 
 export async function setYumyumManualMode(

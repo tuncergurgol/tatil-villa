@@ -9,11 +9,13 @@ import {
 import {
   FileSpreadsheet,
   FileText,
+  MessageCirclePlus,
   Pencil,
   Plus,
   Search,
   Trash2,
 } from "lucide-react";
+import NewWhatsappMessageModal from "@/components/admin/customer-whatsapp/NewWhatsappMessageModal";
 import { deleteCustomer, searchCustomersAction } from "@/app/actions/admin/customers";
 import CustomerFormModal from "@/components/admin/customers/CustomerFormModal";
 import CustomerStaysModal from "@/components/admin/customers/CustomerStaysModal";
@@ -175,6 +177,8 @@ export default function CustomerManagement({
   const [staysCustomer, setStaysCustomer] = useState<CustomerListItem | null>(
     null
   );
+  const [whatsappCustomer, setWhatsappCustomer] =
+    useState<CustomerListItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingCustomerId, setDeletingCustomerId] = useState<string | null>(null);
   const [isDeleting, startDeleteTransition] = useTransition();
@@ -400,7 +404,7 @@ export default function CustomerManagement({
           ) : null}
         </div>
 
-        <div className="hidden shrink-0 grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_72px] items-start gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-3 text-sm font-medium text-gray-500 xl:grid">
+        <div className="hidden shrink-0 grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_108px] items-start gap-3 border-b border-gray-100 bg-gray-50/80 px-5 py-3 text-sm font-medium text-gray-500 xl:grid">
           <div className="pt-1">#</div>
           <ColumnFilter label="Ad Soyad">
             <input
@@ -532,7 +536,7 @@ export default function CustomerManagement({
             rows.map((customer, index) => (
               <div
                 key={customer.id}
-                className="grid gap-3 border-b border-gray-100 px-5 py-4 last:border-0 xl:grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_72px] xl:items-center xl:gap-3"
+                className="grid gap-3 border-b border-gray-100 px-5 py-4 last:border-0 xl:grid-cols-[48px_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_118px_108px] xl:items-center xl:gap-3"
               >
                 <div className="text-sm font-semibold text-gray-500">
                   {(page - 1) * pageSize + index + 1}
@@ -658,9 +662,19 @@ export default function CustomerManagement({
                 <div className="flex items-center justify-end gap-1">
                   <button
                     type="button"
+                    onClick={() => setWhatsappCustomer(customer)}
+                    className="rounded-full border border-emerald-200 p-2 text-emerald-700 hover:bg-emerald-50"
+                    aria-label="Yeni Mesaj"
+                    title="Yeni Mesaj"
+                  >
+                    <MessageCirclePlus className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setEditingCustomer(customer)}
                     className="rounded-full border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 hover:text-gray-800"
                     aria-label="Düzenle"
+                    title="Düzenle"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -721,6 +735,11 @@ export default function CustomerManagement({
           onClose={() => setStaysCustomer(null)}
         />
       ) : null}
+      <NewWhatsappMessageModal
+        open={Boolean(whatsappCustomer)}
+        initialPhone={whatsappCustomer?.phone ?? ""}
+        onClose={() => setWhatsappCustomer(null)}
+      />
     </div>
   );
 }
