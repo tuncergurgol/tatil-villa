@@ -71,6 +71,7 @@ ufw default deny incoming
 ufw default allow outgoing
 ufw allow from 81.8.43.189 to any port 22 proto tcp comment 'SSH allow'
 ufw allow from 46.1.55.73 to any port 22 proto tcp comment 'SSH allow'
+ufw allow from 88.230.215.92 to any port 22 proto tcp comment 'SSH allow'
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw --force enable

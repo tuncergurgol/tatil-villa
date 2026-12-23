@@ -6,6 +6,7 @@ set -euo pipefail
 ALLOW_IPS=(
   "81.8.43.189"
   "46.1.55.73"
+  "88.230.215.92"
 )
 
 if [[ "$(id -u)" -ne 0 ]]; then
