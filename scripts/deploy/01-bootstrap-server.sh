@@ -78,6 +78,10 @@ ufw --force enable
 
 echo "==> fail2ban"
 systemctl enable fail2ban
+cat > /etc/fail2ban/jail.d/ssh-allowlist.local <<EOF
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 81.8.43.189 46.1.55.73 88.230.215.92
+EOF
 systemctl restart fail2ban
 
 echo ""
